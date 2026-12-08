@@ -352,28 +352,28 @@ func _render_ui() -> void:
 			var sol: int = ResistanceSim.calculate_group_solidarity(GameState.companions)
 			_add_heading("Set-Piece: 04:10 AM — \"Aya Aya Come You!\" (Quicksand)")
 			_add_copy("Excavation Progress: %d%% | Group Solidarity: %d/100" % [roundi(GameState.quicksand_progress), sol])
+			var on_refuse_slap := func() -> void:
+				var res: Dictionary = ResistanceSim.resolve("refuse_slap", sol, 58, float(GameState.physiology["stamina"]), false)
+				GameState.quicksand_pushback_done = true
+				GameState.companions = ResistanceSim.apply_solidarity_delta(GameState.companions, int(res["solidarity_delta"]))
+				GameState.add_journal("Sahara Track", String(res["summary"]))
+				_render_ui()
 			_add_buttons([
 				{"label": "EXCAVATE TYRE & PUSH [SPACE]", "cb": _dig_quicksand},
-				{"label": "REFUSE TRAFFICKER'S SLAP (NON-LETHAL PUSHBACK)", "disabled": GameState.quicksand_pushback_done, "cb": func() -> void:
-					var res: Dictionary = ResistanceSim.resolve("refuse_slap", sol, 58, float(GameState.physiology["stamina"]), false)
-					GameState.quicksand_pushback_done = true
-					GameState.companions = ResistanceSim.apply_solidarity_delta(GameState.companions, int(res["solidarity_delta"]))
-					GameState.add_journal("Sahara Track", String(res["summary"]))
-					_render_ui()
-				},
+				{"label": "REFUSE TRAFFICKER'S SLAP (NON-LETHAL PUSHBACK)", "disabled": GameState.quicksand_pushback_done, "cb": on_refuse_slap},
 			])
 
 		"breakdown_midday":
 			_add_heading("Scene 3: Open Sahara Fuel Pump Failure (49°C)")
 			_add_copy("No shade for three hours. 5L Water Keg: %.1f L | Hydration: %d%%" % [float(GameState.physiology["water_liters"]), roundi(GameState.physiology["hydration"])])
+			var on_share_water := func() -> void:
+				GameState.physiology["water_liters"] = maxf(0.0, float(GameState.physiology["water_liters"]) - 1.5)
+				GameState.companions = FactionsSim.apply_water_share(GameState.companions)
+				GameState.shared_water_at_breakdown = true
+				_render_ui()
 			_add_buttons([
 				{"label": "DRINK 0.5L FROM KEG", "cb": func() -> void: GameState.physiology = PhysiologySim.drink_from_keg(GameState.physiology, 0.5)["next"]; _render_ui()},
-				{"label": "SHARE 1.5L WITH SAMUEL & BAMIDELE", "disabled": GameState.shared_water_at_breakdown, "cb": func() -> void:
-					GameState.physiology["water_liters"] = maxf(0.0, float(GameState.physiology["water_liters"]) - 1.5)
-					GameState.companions = FactionsSim.apply_water_share(GameState.companions)
-					GameState.shared_water_at_breakdown = true
-					_render_ui()
-				},
+				{"label": "SHARE 1.5L WITH SAMUEL & BAMIDELE", "disabled": GameState.shared_water_at_breakdown, "cb": on_share_water},
 				{"label": "TRUCK REPAIRED — RESUME TO SÉGUÉDINE →", "cb": func() -> void: _set_scene("checkpoint_seguedine")},
 			])
 
@@ -410,15 +410,15 @@ func _render_ui() -> void:
 			_add_copy("Distance: %.1f / 20.0 km | Headlight Sweep: %s | Aminu Helped: %s" % [
 				float(ch2["trek_km"]), "SWEEPING — DROP PRONE!" if _trek_sweep_active else "Clear", "YES" if ch2["aminu_helped"] else "NO"
 			])
+			var on_trek_push := func() -> void:
+				_trek_prone = false
+				ch2["trek_km"] = minf(20.0, float(ch2["trek_km"]) + (5.2 if ch2["aminu_helped"] else 3.8))
+				if float(ch2["trek_km"]) >= 20.0:
+					_set_scene("bags_no_triage")
+				else:
+					_render_ui()
 			var btns: Array[Dictionary] = [
-				{"label": "PUSH FORWARD THROUGH QUICKSAND (+4 KM)", "cb": func() -> void:
-					_trek_prone = false
-					ch2["trek_km"] = minf(20.0, float(ch2["trek_km"]) + (5.2 if ch2["aminu_helped"] else 3.8))
-					if float(ch2["trek_km"]) >= 20.0:
-						_set_scene("bags_no_triage")
-					else:
-						_render_ui()
-				},
+				{"label": "PUSH FORWARD THROUGH QUICKSAND (+4 KM)", "cb": on_trek_push},
 				{"label": "DROP PRONE IN DUNES" if not _trek_prone else "PRONE (HIDDEN)", "cb": func() -> void: _trek_prone = not _trek_prone; _trek_sweep_active = false; _render_ui()},
 			]
 			if not bool(ch2["aminu_helped"]) and float(ch2["trek_km"]) >= 6.0:
@@ -430,13 +430,14 @@ func _render_ui() -> void:
 			_add_heading("Chapter 2 · Scene 3: \"Bags, No!\" — 30-Second Salvage (%ds left)" % int(ch2["triage_seconds"]))
 			var btns: Array[Dictionary] = []
 			for item in ch2["triage_items"]:
+				var on_grab := func() -> void:
+					item["grabbed"] = true
+					ch2["triage_seconds"] = maxi(0, int(ch2["triage_seconds"]) - int(item["time"]))
+					_render_ui()
 				btns.append({
 					"label": ("SAVED: " if item["grabbed"] else "GRAB (-%ds): " % int(item["time"])) + String(item["label"]),
 					"disabled": bool(item["grabbed"]) or int(ch2["triage_seconds"]) <= 0,
-					"cb": func() -> void:
-						item["grabbed"] = true
-						ch2["triage_seconds"] = maxi(0, int(ch2["triage_seconds"]) - int(item["time"]))
-						_render_ui()
+					"cb": on_grab,
 				})
 			btns.append({"label": "DART INTO SABHA CAR →", "cb": func() -> void: _set_scene("sabha_lodge")})
 			_add_buttons(btns)
@@ -534,22 +535,22 @@ func _render_checkpoint_ui() -> void:
 		_add_buttons(btns)
 	else:
 		_add_heading("Séguédine Checkpoint: \"Your Money or I Shoot You! 10,000 CFA\"")
+		var on_pay_self := func() -> void:
+			var res: Dictionary = ConcealmentSim.resolve_checkpoint_search(GameState.concealment, 10000, 10000, "back", true)
+			GameState.concealment = res["next"]
+			GameState.checkpoint["paid_self"] = true
+			GameState.checkpoint["phone_seized"] = res["phone_seized"]
+			_set_scene("debrief")
+		var on_bail_out := func() -> void:
+			var res: Dictionary = ConcealmentSim.resolve_checkpoint_search(GameState.concealment, 10000, 20000, "back", true)
+			GameState.concealment = res["next"]
+			GameState.checkpoint["paid_self"] = true
+			GameState.checkpoint["bailed_out_companions"] = true
+			GameState.companions = FactionsSim.apply_checkpoint_bailout(GameState.companions, true)
+			_set_scene("debrief")
 		_add_buttons([
-			{"label": "RAISE HANDS & PAY 10,000 CFA (BACK SACK SAFE)", "cb": func() -> void:
-				var res: Dictionary = ConcealmentSim.resolve_checkpoint_search(GameState.concealment, 10000, 10000, "back", true)
-				GameState.concealment = res["next"]
-				GameState.checkpoint["paid_self"] = true
-				GameState.checkpoint["phone_seized"] = res["phone_seized"]
-				_set_scene("debrief")
-			},
-			{"label": "BAIL OUT SAMUEL & BAMIDELE (+10,000 CFA) & CONTINUE", "cb": func() -> void:
-				var res: Dictionary = ConcealmentSim.resolve_checkpoint_search(GameState.concealment, 10000, 20000, "back", true)
-				GameState.concealment = res["next"]
-				GameState.checkpoint["paid_self"] = true
-				GameState.checkpoint["bailed_out_companions"] = true
-				GameState.companions = FactionsSim.apply_checkpoint_bailout(GameState.companions, true)
-				_set_scene("debrief")
-			},
+			{"label": "RAISE HANDS & PAY 10,000 CFA (BACK SACK SAFE)", "cb": on_pay_self},
+			{"label": "BAIL OUT SAMUEL & BAMIDELE (+10,000 CFA) & CONTINUE", "cb": on_bail_out},
 		])
 
 
