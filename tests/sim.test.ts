@@ -309,3 +309,65 @@ describe('Factions, Companions & Connection Man Decay', () => {
     expect(rescued.find((c) => c.id === 'bamidele')!.detained).toBe(false);
   });
 });
+
+describe('Chapter 2: Al Gatrun, 20 km Sabha Trek & Umar Lodge', () => {
+  it('enforces photo-verification against Al Gatrun fake-taxi tranke abductions', async () => {
+    const { createInitialChapter2State, resolveAlGatrunTaxiEncounter } = await import('../src/sim/chapter2');
+    const base = createInitialChapter2State('journalist');
+
+    const trapped = resolveAlGatrunTaxiEncounter(base, 'accept_taxi');
+    expect(trapped.captured).toBe(true);
+    expect(trapped.next.trankeCaptured).toBe(true);
+
+    const safe = resolveAlGatrunTaxiEncounter(base, 'demand_photo_and_leave');
+    expect(safe.captured).toBe(false);
+    expect(safe.next.trankeEvaded).toBe(true);
+  });
+
+  it('tracks 20 km desert trek progress, headlight sweep detection, and Aminu pace boost', async () => {
+    const { createInitialChapter2State, advanceDesertTrek } = await import('../src/sim/chapter2');
+    const base = createInitialChapter2State('migrant');
+
+    const soloStep = advanceDesertTrek(base, 4, { proneDuringSweep: false, sweepActive: false });
+    const aminuStep = advanceDesertTrek(
+      { ...base, aminuHelped: true },
+      4,
+      { proneDuringSweep: false, sweepActive: false }
+    );
+    expect(aminuStep.next.trekDistanceKm).toBeGreaterThan(soloStep.next.trekDistanceKm);
+
+    const spotted = advanceDesertTrek(base, 2, { proneDuringSweep: false, sweepActive: true });
+    expect(spotted.spotted).toBe(true);
+    expect(spotted.next.headlightSweepsSpotted).toBe(1);
+
+    const hidden = advanceDesertTrek(base, 2, { proneDuringSweep: true, sweepActive: true });
+    expect(hidden.spotted).toBe(false);
+    expect(hidden.next.headlightSweepsDodged).toBe(1);
+  });
+
+  it('resolves 30-second Bags No triage item grabs and Sabha double-spend / phone scam', async () => {
+    const {
+      createInitialChapter2State,
+      grabSalvageItem,
+      resolveSabhaLodgeChoice,
+      SABHA_TOTAL_DOUBLE_SPEND_LYD,
+    } = await import('../src/sim/chapter2');
+
+    let ch2 = createInitialChapter2State('journalist');
+    const g1 = grabSalvageItem(ch2, 'passport');
+    expect(g1.grabbed).toBe(true);
+    expect(g1.next.triageSecondsRemaining).toBe(25);
+    ch2 = g1.next;
+
+    const sabhaSafe = resolveSabhaLodgeChoice(ch2, 'double_spend_keep_phone');
+    expect(sabhaSafe.phoneLostToScam).toBe(false);
+    expect(sabhaSafe.next.doubleSpentUmar).toBe(true);
+    expect(sabhaSafe.next.lydBalance).toBe(ch2.lydBalance - SABHA_TOTAL_DOUBLE_SPEND_LYD);
+
+    const sabhaScammed = resolveSabhaLodgeChoice(ch2, 'double_spend_give_phone');
+    expect(sabhaScammed.phoneLostToScam).toBe(true);
+
+    const sabhaGhetto = resolveSabhaLodgeChoice(ch2, 'wait_for_buzu_ghetto');
+    expect(sabhaGhetto.next.sentToSabhaGhetto).toBe(true);
+  });
+});

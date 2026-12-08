@@ -13,6 +13,7 @@ export class SoundscapeEngine {
   private tinnitusOsc: OscillatorNode | null = null;
   private tinnitusGain: GainNode | null = null;
   private muted = false;
+  private tinnitusEnabled = true;
   private initialized = false;
 
   public init(): void {
@@ -106,6 +107,17 @@ export class SoundscapeEngine {
     return this.muted;
   }
 
+  public setTinnitusEnabled(enabled: boolean): void {
+    this.tinnitusEnabled = enabled;
+    if (!enabled && this.tinnitusGain && this.ctx) {
+      this.tinnitusGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  public isTinnitusEnabled(): boolean {
+    return this.tinnitusEnabled;
+  }
+
   public updateAmbience(params: {
     windLevel: number; // 0-1
     engineSpeed: number; // 0 (off) to 1 (180km/h)
@@ -131,7 +143,7 @@ export class SoundscapeEngine {
       this.engineOsc.frequency.setTargetAtTime(38 + params.engineSpeed * 52, now, 0.15);
     }
     if (this.tinnitusGain && this.tinnitusOsc) {
-      const tin = Math.max(0, params.stressLevel - 0.55) * 0.06;
+      const tin = this.tinnitusEnabled ? Math.max(0, params.stressLevel - 0.55) * 0.06 : 0;
       this.tinnitusGain.gain.setTargetAtTime(tin, now, 0.25);
     }
   }

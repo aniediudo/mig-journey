@@ -371,9 +371,9 @@ export class SaharaRenderer {
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
       this.searchlightBeam.visible = false;
-    } else if (sceneId === 'breakdown_midday') {
-      // Blinding white-sand 50°C Sahara midday
-      this.baseBgColor.setHex(0xdcc29b);
+    } else if (sceneId === 'breakdown_midday' || sceneId === 'al_gatrun_park') {
+      // Blinding white-sand 47-50°C Sahara midday (open breakdown / Al Gatrun sun park)
+      this.baseBgColor.setHex(sceneId === 'al_gatrun_park' ? 0xd8b482 : 0xdcc29b);
       this.baseFogDensity = 0.018;
       this.ambientLight.color.setHex(0xfff0d4);
       this.ambientLight.intensity = 1.25;
@@ -382,6 +382,34 @@ export class SaharaRenderer {
       groundMat.color.setHex(0xcfb184);
       this.starPoints.visible = false;
       this.truckGroup.visible = true;
+      this.checkpointGroup.visible = false;
+      this.checkpointSpot.intensity = 0;
+      this.searchlightBeam.visible = false;
+    } else if (sceneId === 'konza_trek' || sceneId === 'bags_no_triage') {
+      // Pitch-black Libyan desert night trek & pre-dawn highway car scramble
+      this.baseBgColor.setHex(0x07090d);
+      this.baseFogDensity = 0.036;
+      this.ambientLight.color.setHex(0x4b5870);
+      this.ambientLight.intensity = 0.38;
+      this.dirLight.color.setHex(0x8ea4c9);
+      this.dirLight.intensity = 0.42;
+      groundMat.color.setHex(0x3f362d);
+      this.starPoints.visible = true;
+      this.truckGroup.visible = false;
+      this.checkpointGroup.visible = false;
+      this.checkpointSpot.intensity = sceneId === 'konza_trek' ? 12 : 4;
+      this.searchlightBeam.visible = sceneId === 'konza_trek';
+    } else if (sceneId === 'sabha_lodge' || sceneId === 'debrief_ch2') {
+      // Pre-dawn Sabha compound / dusty dawn horizon
+      this.baseBgColor.setHex(0x1b1512);
+      this.baseFogDensity = 0.025;
+      this.ambientLight.color.setHex(0xb88b62);
+      this.ambientLight.intensity = 0.55;
+      this.dirLight.color.setHex(0xe59c63);
+      this.dirLight.intensity = 0.9;
+      groundMat.color.setHex(0x6e533b);
+      this.starPoints.visible = true;
+      this.truckGroup.visible = false;
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
       this.searchlightBeam.visible = false;

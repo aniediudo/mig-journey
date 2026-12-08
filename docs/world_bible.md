@@ -3,7 +3,8 @@
 > **Classification:** Canonical Investigative, World, Faction & Narrative Reference  
 > **Primary Source:** 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ), May 22 – July 7, 2026  
 > **Content & Rating Standard:** Documentary Restraint (**PEGI 16 / ESRB M**) — Zero gunplay, zero gratuitous spectacle, strictly off-screen handling of sexual violence, underage trafficking, and torture.  
-> **Scope Alignment:** Supports the locked Hub-and-Corridor Hybrid architecture and Dual-Mode Protagonist (**Genuine Migrant** primary campaign + **Undercover Journalist Documentary Mode**).
+> **Scope Alignment:** Supports the locked Hub-and-Corridor Hybrid architecture and Dual-Mode Protagonist (**Genuine Migrant** primary campaign + **Undercover Journalist Documentary Mode**).  
+> **Canonical Act Structure (Unified with `docs/GDD.md`):** **Act I** (Days 1–20: Kano → Agadez), **Act II** (Days 21–30: Agadez → Madama Frontier), **Act III** (Days 31–42: Libyan Border → Al Gatrun → Sabha → Braq → Ash Shwayrif), **Act IV** (Days 43–47+: Tripoli / Ghut Shaal → Mediterranean Coast). *(Historical 5-phase investigative beats map cleanly onto these 4 production Acts.)*
 
 ---
 

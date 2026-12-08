@@ -1,3 +1,4 @@
+import { createInitialChapter2State } from './chapter2';
 import { createInitialConcealment } from './concealment';
 import { createInitialCompanions, createInitialConnectionMan } from './factions';
 import { createInitialPhysiology } from './physiology';
@@ -7,6 +8,11 @@ export function createChapter1State(mode: ProtagonistMode = 'journalist'): GameS
   return {
     mode,
     scene: 'title',
+    accessibility: {
+      tinnitusEnabled: true,
+      reducedVignette: false,
+      contentAdvisoryAccepted: false,
+    },
     physiology: createInitialPhysiology(),
     concealment: createInitialConcealment(mode),
     companions: createInitialCompanions(),
@@ -30,7 +36,9 @@ export function createChapter1State(mode: ProtagonistMode = 'journalist'): GameS
       cashTakenCfa: 0,
       soldierEscalation: 0,
     },
+    chapter2: createInitialChapter2State(mode),
     fallenFromTruck: false,
+    collapsedFromDehydration: false,
     journal: [
       {
         day: 21,

@@ -39,10 +39,23 @@ import {
   type CheckpointSpatialState,
   type CheckpointZone,
 } from './sim/stealth';
-import type { GameState, StashItem, StorageSlot } from './sim/types';
+import {
+  advanceDesertTrek,
+  grabSalvageItem,
+  resolveAlGatrunTaxiEncounter,
+  resolveSabhaLodgeChoice,
+  SABHA_LODGE_RELEASE_LYD,
+  SABHA_TOTAL_DOUBLE_SPEND_LYD,
+  SABHA_TRIPOLI_EXPEDITE_LYD,
+} from './sim/chapter2';
+import type { GameState, SalvageItemId, StashItem, StorageSlot } from './sim/types';
 
 class Project47DaysApp {
   private state: GameState;
+  private trekSweepActive = false;
+  private trekSweepTimer = 0;
+  private trekProne = false;
+  private triageElapsed = 0;
   private renderer: SaharaRenderer;
   private audio: SoundscapeEngine;
 
@@ -340,6 +353,24 @@ class Project47DaysApp {
       this.checkpointResistanceResult = null;
       this.state.connectionMan = advanceConnectionManDecay(this.state.connectionMan, 0.9);
       this.audio.playCue('alert');
+    } else if (scene === 'al_gatrun_park') {
+      this.state.physiology.day = 32;
+      this.state.physiology.ambientTempC = 47;
+      this.state.connectionMan = advanceConnectionManDecay(this.state.connectionMan, 1.0);
+    } else if (scene === 'konza_trek') {
+      this.state.physiology.day = 33;
+      this.state.physiology.ambientTempC = 15;
+      this.trekSweepActive = false;
+      this.trekSweepTimer = 0;
+      this.trekProne = false;
+    } else if (scene === 'bags_no_triage') {
+      this.state.physiology.day = 34;
+      this.state.physiology.ambientTempC = 17;
+      this.triageElapsed = 0;
+      this.audio.playCue('alert');
+    } else if (scene === 'sabha_lodge') {
+      this.state.physiology.day = 35;
+      this.state.physiology.ambientTempC = 28;
     }
 
     this.updateHeader();
@@ -363,26 +394,32 @@ class Project47DaysApp {
       breakdown_midday: 'DEEP SAHARA · FUEL PUMP FAILURE',
       checkpoint_seguedine: 'SÉGUÉDINE ("SIGIDIM") MILITARY CHECKPOINT',
       debrief: 'CHAPTER 1 FIELD REPORT · MADAMA APPROACH',
+      al_gatrun_park: 'AL GATRUN PARK, LIBYA · SHADE & TRANKE RISK',
+      konza_trek: 'AL GATRUN → SABHA · 20 KM DESERT NIGHT TREK',
+      bags_no_triage: 'SABHA HIGHWAY · 30-SECOND "BAGS, NO!" TRIAGE',
+      sabha_lodge: 'SABHA, LIBYA · UMAR\'S LODGE',
+      debrief_ch2: 'CHAPTER 2 FIELD REPORT · TRIPOLI APPROACH',
     };
     this.hudPlace.textContent = placeMap[this.state.scene];
   }
 
   private updateSensoryOverlays(): void {
     const { thermalStress, wakefulness, injury } = this.state.physiology;
+    const fxScale = this.state.accessibility.reducedVignette ? 0.45 : 1.0;
 
     // Heat haze glow
-    const heatOpacity = Math.max(0, (thermalStress - 20) / 80);
+    const heatOpacity = Math.max(0, (thermalStress - 20) / 80) * fxScale;
     this.fxHeat.style.opacity = String(heatOpacity.toFixed(2));
 
     // Sahara sandstorm choking ochre visibility drop
-    this.fxSandstorm.style.opacity = String((this.state.sandstormIntensity * 0.85).toFixed(2));
+    this.fxSandstorm.style.opacity = String((this.state.sandstormIntensity * 0.85 * fxScale).toFixed(2));
 
     // Blood/injury peripheral vignette
-    this.fxBlood.style.opacity = String((injury / 100).toFixed(2));
+    this.fxBlood.style.opacity = String(((injury / 100) * fxScale).toFixed(2));
 
     // Eyelid droop during night convoy
     if (this.state.scene === 'convoy_night') {
-      const droop = Math.max(0, (70 - wakefulness) / 70) * 46;
+      const droop = Math.max(0, (70 - wakefulness) / 70) * (this.state.accessibility.reducedVignette ? 24 : 46);
       this.eyelidTop.style.height = `${droop.toFixed(1)}%`;
       this.eyelidBottom.style.height = `${droop.toFixed(1)}%`;
     } else {
@@ -441,6 +478,16 @@ class Project47DaysApp {
       this.renderBreakdownMidday();
     } else if (s === 'checkpoint_seguedine') {
       this.renderCheckpoint();
+    } else if (s === 'al_gatrun_park') {
+      this.renderAlGatrunPark();
+    } else if (s === 'konza_trek') {
+      this.renderKonzaTrek();
+    } else if (s === 'bags_no_triage') {
+      this.renderBagsNoTriage();
+    } else if (s === 'sabha_lodge') {
+      this.renderSabhaLodge();
+    } else if (s === 'debrief_ch2') {
+      this.renderDebriefCh2();
     } else {
       this.renderDebrief();
     }
@@ -448,42 +495,80 @@ class Project47DaysApp {
 
   private renderTitleScreen(): void {
     const mode = this.state.mode;
+    const acc = this.state.accessibility;
     this.uiRoot.innerHTML = `
       <section class="title-stage">
-        <p class="eyebrow">PROJECT "47 DAYS" · VERTICAL SLICE · CHAPTER 1</p>
-        <h1>AGADEZ TO SÉGUÉDINE</h1>
+        <p class="eyebrow">PROJECT "47 DAYS" · VERTICAL SLICE · CHAPTERS 1 & 2</p>
+        <h1>THE 47-DAY CORRIDOR</h1>
         <p class="title-subtitle">
-          A grounded narrative survival simulation adapted from 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ). No gunplay. No arcade bars. Only concealment, endurance, and split-second moral choices.
+          A grounded narrative survival simulation adapted from 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, May 22 – July 7, 2026). No gunplay. No arcade bars. Only concealment, endurance, and split-second moral choices.
         </p>
 
+        <div class="slot-box" style="margin-bottom:1.15rem;border-color:rgba(200,139,75,0.4);">
+          <h3>Content Advisory (PEGI 16 / ESRB M · Documentary Restraint)</h3>
+          <p class="slot-desc" style="margin-bottom:0.65rem;color:var(--text-secondary);">
+            Depicts real-world irregular migration hardships: dehydration, extortion, abduction risk (<em>tranke</em>), and systemic abuse. Sensitive abuses remain strictly off-screen via restrained testimony.
+          </p>
+          <div class="btn-row" style="gap:0.5rem;">
+            <button id="toggle-tinnitus" class="mini-btn" type="button">
+              TINNITUS AUDIO (2650Hz): ${acc.tinnitusEnabled ? 'ON' : 'OFF'}
+            </button>
+            <button id="toggle-vignette" class="mini-btn" type="button">
+              SENSORY VIGNETTE: ${acc.reducedVignette ? 'REDUCED' : 'FULL'}
+            </button>
+          </div>
+        </div>
+
         <div class="mode-grid">
-          <button id="mode-journalist" class="mode-card ${mode === 'journalist' ? 'selected' : ''}" type="button">
-            <strong>Undercover Journalist</strong>
-            <span>Carry a hidden satellite GPS tracker alongside your phone. Document the corridor without blowing your cover at military checkpoints.</span>
-          </button>
           <button id="mode-migrant" class="mode-card ${mode === 'migrant' ? 'selected' : ''}" type="button">
-            <strong>Grounded Migrant</strong>
-            <span>Travel solely to survive the crossing to Libya ("IT"). Every CFA note hidden in your lining determines whether you and your companions make it through.</span>
+            <strong>Grounded Migrant (Primary)</strong>
+            <span>Travel with no safety net toward Libya ("IT"). Every hidden note and act of solidarity determines whether you and your companions survive.</span>
+          </button>
+          <button id="mode-journalist" class="mode-card ${mode === 'journalist' ? 'selected' : ''}" type="button">
+            <strong>Undercover Journalist (Documentary Mode)</strong>
+            <span>Carry a hidden satellite GPS tracker alongside your phone. Document the corridor without blowing your cover at checkpoints.</span>
           </button>
         </div>
 
         <div class="btn-row">
-          <button id="btn-start-chapter" class="primary-btn" type="button">BEGIN DAY 21 — AGADEZ</button>
+          <button id="btn-start-chapter" class="primary-btn" type="button">CHAPTER 1 — AGADEZ TO SÉGUÉDINE (DAY 21)</button>
+          <button id="btn-start-chapter2" class="secondary-btn" type="button">CHAPTER 2 — AL GATRUN & 20 KM SABHA TREK (DAY 32)</button>
         </div>
       </section>
     `;
 
+    document.getElementById('toggle-tinnitus')?.addEventListener('click', () => {
+      this.state.accessibility.tinnitusEnabled = !this.state.accessibility.tinnitusEnabled;
+      this.audio.setTinnitusEnabled(this.state.accessibility.tinnitusEnabled);
+      this.renderTitleScreen();
+    });
+    document.getElementById('toggle-vignette')?.addEventListener('click', () => {
+      this.state.accessibility.reducedVignette = !this.state.accessibility.reducedVignette;
+      this.renderTitleScreen();
+    });
     document.getElementById('mode-journalist')?.addEventListener('click', () => {
+      const prevAcc = { ...this.state.accessibility };
       this.state = createChapter1State('journalist');
+      this.state.accessibility = prevAcc;
       this.renderTitleScreen();
     });
     document.getElementById('mode-migrant')?.addEventListener('click', () => {
+      const prevAcc = { ...this.state.accessibility };
       this.state = createChapter1State('migrant');
+      this.state.accessibility = prevAcc;
       this.renderTitleScreen();
     });
     document.getElementById('btn-start-chapter')?.addEventListener('click', () => {
+      this.state.accessibility.contentAdvisoryAccepted = true;
       this.audio.init();
+      this.audio.setTinnitusEnabled(this.state.accessibility.tinnitusEnabled);
       this.setScene('agadez_prep');
+    });
+    document.getElementById('btn-start-chapter2')?.addEventListener('click', () => {
+      this.state.accessibility.contentAdvisoryAccepted = true;
+      this.audio.init();
+      this.audio.setTinnitusEnabled(this.state.accessibility.tinnitusEnabled);
+      this.setScene('al_gatrun_park');
     });
   }
 
@@ -1330,17 +1415,23 @@ class Project47DaysApp {
       ? 'Negotiated & Bribed'
       : 'Underpaid / Escalated';
 
+    const titleText = this.state.fallenFromTruck
+      ? 'You Lost Consciousness on the Tundra'
+      : this.state.collapsedFromDehydration
+      ? 'Collapsed from Dehydration in the Open Sahara'
+      : 'Field Report: Days 21–24';
+
+    const bodyText = this.state.fallenFromTruck
+      ? 'Sleep overtook you atop the speeding truck. In the Sahara corridor, drivers rarely stop for passengers who fall.'
+      : this.state.collapsedFromDehydration
+      ? 'Without shade or water in 49°C white sand, multi-organ exhaustion overtook your body before the fuel pump could be repaired.'
+      : 'You survived the Nigerien Sahara convoy, sandstorm squalls, and the Séguédine checkpoint. Ahead lies Madama—the 1931 French colonial fort ringed by landmines—and southern Libya.';
+
     this.uiRoot.innerHTML = `
       <section class="stage-panel">
         <p class="eyebrow">CHAPTER 1 COMPLETE · APPROACHING MADAMA (NIGER–LIBYA FRONTIER)</p>
-        <h2>${this.state.fallenFromTruck ? 'You Lost Consciousness on the Tundra' : 'Field Report: Days 21–24'}</h2>
-        <p class="narrative-copy">
-          ${
-            this.state.fallenFromTruck
-              ? 'Sleep overtook you atop the speeding truck. In the Sahara corridor, drivers rarely stop for passengers who fall.'
-              : 'You survived the Nigerien Sahara convoy, sandstorm squalls, and the Séguédine checkpoint. Ahead lies Madama—the 1931 French colonial fort ringed by landmines, where Tundras swap passengers into Hiluxes for the crossing into Haftar-controlled southern Libya.'
-          }
-        </p>
+        <h2>${titleText}</h2>
+        <p class="narrative-copy">${bodyText}</p>
 
         <div class="debrief-grid">
           <div class="debrief-card">
@@ -1370,17 +1461,397 @@ class Project47DaysApp {
         <div class="journal-list">${journalHtml}</div>
 
         <p class="ethics-note">
-          <strong>Investigative Attribution:</strong> Every location, price, and survival pressure in this vertical slice is grounded in 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, September 2026). Next planned slice: <em>Chapter 2 — Al Gatrun & The 20 km Sabha Night Trek</em>.
+          <strong>Investigative Attribution:</strong> Every location, price, and survival pressure in this vertical slice is grounded in 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, May 22 – July 7, 2026; published September 2026).
         </p>
 
         <div class="btn-row" style="margin-top:1rem;">
-          <button id="btn-replay" class="primary-btn" type="button">REPLAY CHAPTER 1</button>
+          ${
+            !this.state.fallenFromTruck && !this.state.collapsedFromDehydration
+              ? '<button id="btn-continue-ch2" class="primary-btn" type="button">CONTINUE TO CHAPTER 2 — AL GATRUN (DAY 32) →</button>'
+              : ''
+          }
+          <button id="btn-replay" class="secondary-btn" type="button">RETURN TO TITLE</button>
         </div>
       </section>
     `;
 
+    document.getElementById('btn-continue-ch2')?.addEventListener('click', () => {
+      this.setScene('al_gatrun_park');
+    });
+
     document.getElementById('btn-replay')?.addEventListener('click', () => {
+      const prevAcc = { ...this.state.accessibility };
       this.state = createChapter1State(this.state.mode);
+      this.state.accessibility = prevAcc;
+      this.setScene('title');
+    });
+  }
+
+  private renderAlGatrunPark(): void {
+    const ch2 = this.state.chapter2;
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 2 · SCENE 1 · AL GATRUN PARK, LIBYA · DAY 32 (47°C)</p>
+        <h2>Nowhere to Hide — The Fake "Taxi" Trap</h2>
+        <p class="narrative-copy">
+          Your Libyan driver dumped you at an open, sun-scorched lot with only two sparse shrubs and a few derelict vehicles. Austin, Samuel, and Bamidele were collected by their connection men. <strong>Alhaji Buzu has stopped answering your calls</strong> (Responsiveness: ${this.state.connectionMan.responsiveness}%). Inside the park restaurant, two agitated Arabic-speaking men notice you are stranded and repeatedly insist on arranging a <strong>"taxi"</strong> for you—without ever asking your destination or showing your Kano registration photo.
+        </p>
+
+        ${
+          ch2.trankeAttempted
+            ? `<p class="quote-strip">${
+                ch2.trankeCaptured
+                  ? 'Without photo verification, the "taxi" locked its doors and diverted into a ransom compound. You were tranke-d.'
+                  : 'You walked straight out of the restaurant before they could box you in, found wee-fee, and had contacts back home blow up Alhaji Buzu’s phone until a verified car moved you to the mechanic-workshop garage.'
+              }</p>`
+            : ''
+        }
+
+        <div class="btn-row">
+          ${
+            !ch2.trankeAttempted
+              ? `
+                <button id="btn-refuse-taxi" class="primary-btn" type="button">
+                  REFUSE UNVERIFIED "TAXI", WALK OUT & BLOW UP BUZU'S PHONE VIA WEE-FEE
+                </button>
+                <button id="btn-take-taxi" class="danger-btn" type="button">
+                  ACCEPT THEIR "TAXI" TO ESCAPE THE 47°C SUN (NO PHOTO CHECK)
+                </button>
+              `
+              : ch2.trankeCaptured
+              ? `<button id="btn-ch2-debrief-tranke" class="danger-btn" type="button">VIEW FIELD REPORT (CAPTURED / TRANKE-D)</button>`
+              : `<button id="btn-to-konza" class="primary-btn" type="button">BOARD SABHA SALOON CAR (9 PASSENGERS) →</button>`
+          }
+        </div>
+      </section>
+    `;
+
+    document.getElementById('btn-refuse-taxi')?.addEventListener('click', () => {
+      const res = resolveAlGatrunTaxiEncounter(this.state.chapter2, 'demand_photo_and_leave');
+      this.state.chapter2 = res.next;
+      this.audio.playCue('breath');
+      addJournalEntry(this.state, {
+        location: 'Al Gatrun Park',
+        text: 'Spotted a classic fake-taxi tranke setup at the park restaurant. Left immediately and mobilized contacts back home to force Alhaji Buzu into sending a verified pickup.',
+        tag: 'choice',
+      });
+      this.renderAlGatrunPark();
+    });
+
+    document.getElementById('btn-take-taxi')?.addEventListener('click', () => {
+      const res = resolveAlGatrunTaxiEncounter(this.state.chapter2, 'accept_taxi');
+      this.state.chapter2 = res.next;
+      this.audio.playCue('alert');
+      addJournalEntry(this.state, {
+        location: 'Al Gatrun Park',
+        text: 'Boarded an unverified "taxi" without Kano photo proof and was tranke-d into a ransom holding compound.',
+        tag: 'warning',
+      });
+      this.renderAlGatrunPark();
+    });
+
+    document.getElementById('btn-ch2-debrief-tranke')?.addEventListener('click', () => {
+      this.setScene('debrief_ch2');
+    });
+
+    document.getElementById('btn-to-konza')?.addEventListener('click', () => {
+      this.setScene('konza_trek');
+    });
+  }
+
+  private renderKonzaTrek(): void {
+    const ch2 = this.state.chapter2;
+    const pct = Math.min(100, Math.round((ch2.trekDistanceKm / 20) * 100));
+    this.uiRoot.innerHTML = `
+      <section class="convoy-overlay">
+        <div id="headlight-warning" class="thorn-banner ${this.trekSweepActive ? '' : 'hidden'}">
+          HIGHWAY HEADLIGHTS & POLICE BINOCULARS SWEEPING — DROP PRONE NOW!
+        </div>
+
+        <section class="stage-panel">
+          <p class="eyebrow">CHAPTER 2 · SCENE 2 · AL GATRUN → SABHA · 20 KM DESERT NIGHT TREK</p>
+          <h2>"Konza!" — Out of the Car Into Quicksand</h2>
+          <p class="narrative-copy">
+            After screaming <em>"Konza!"</em> (bow your heads) on the expressway, the driver flung the doors open and chased all nine of you into pitch-black desert quicksand to bypass binocular-equipped Libyan police checkpoints. Your beltless jeans keep slipping from weeks of weight loss, and your 12.5 kg garri sack drags you to the back of the line.
+          </p>
+          ${
+            ch2.aminuHelped
+              ? '<p class="quote-strip">"Hold my hands! Don’t give up!" — Aminu from Yobe State takes your heavy garri sack onto his own shoulder, taking a commander’s sandal strike on your behalf. Your 21st reason to stay alive.</p>'
+              : ''
+          }
+          <p class="mono" style="font-size:0.78rem;color:var(--accent-amber);margin:0 0 0.45rem;">
+            TREK DISTANCE: ${ch2.trekDistanceKm.toFixed(1)} / 20.0 KM · HEADLIGHTS EVADED: ${ch2.headlightSweepsDodged} · SPOTTED: ${ch2.headlightSweepsSpotted} · STAMINA: ${Math.round(this.state.physiology.stamina)}%
+          </p>
+          <div class="tactile-track">
+            <div class="tactile-fill" style="width:${pct}%"></div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-trek-step" class="primary-btn" type="button">
+              PUSH FORWARD THROUGH QUICKSAND (+3.5 KM)
+            </button>
+            <button id="btn-trek-prone" class="${this.trekProne ? 'danger-btn' : 'secondary-btn'}" type="button">
+              ${this.trekProne ? 'PRONE IN SAND (HIDDEN)' : 'DROP PRONE IN DUNES'}
+            </button>
+            ${
+              !ch2.aminuHelped && ch2.trekDistanceKm >= 6
+                ? '<button id="btn-accept-aminu" class="primary-btn" type="button">ACCEPT AMINU\'S HAND & LET HIM CARRY GARRI SACK</button>'
+                : ''
+            }
+          </div>
+        </section>
+      </section>
+    `;
+
+    document.getElementById('btn-trek-step')?.addEventListener('click', () => {
+      this.trekProne = false;
+      const res = advanceDesertTrek(this.state.chapter2, 3.5, {
+        proneDuringSweep: false,
+        sweepActive: this.trekSweepActive,
+      });
+      this.state.chapter2 = res.next;
+      this.state.physiology = tickPhysiology(this.state.physiology, 1.8, {
+        inShade: true,
+        exertion: 0.9,
+        nightConvoy: false,
+      });
+      this.audio.playCue(res.spotted ? 'alert' : 'dig');
+
+      if (this.state.chapter2.trekDistanceKm >= 20) {
+        addJournalEntry(this.state, {
+          location: 'Al Gatrun → Sabha Desert',
+          text: `Completed the 20 km night desert evasion trek (${this.state.chapter2.headlightSweepsDodged} headlight sweeps evaded). ${
+            this.state.chapter2.aminuHelped
+              ? 'Aminu from Yobe State carried my garri sack and absorbed the commander’s blows without complaint.'
+              : 'Barely made the rendezvous alone.'
+          }`,
+          tag: this.state.chapter2.aminuHelped ? 'solidarity' : 'observation',
+        });
+        this.setScene('bags_no_triage');
+      } else {
+        this.renderKonzaTrek();
+      }
+    });
+
+    document.getElementById('btn-trek-prone')?.addEventListener('click', () => {
+      this.trekProne = !this.trekProne;
+      if (this.trekProne && this.trekSweepActive) {
+        const res = advanceDesertTrek(this.state.chapter2, 0, {
+          proneDuringSweep: true,
+          sweepActive: true,
+        });
+        this.state.chapter2 = res.next;
+        this.trekSweepActive = false;
+        this.trekSweepTimer = 0;
+        this.audio.playCue('breath');
+      }
+      this.renderKonzaTrek();
+    });
+
+    document.getElementById('btn-accept-aminu')?.addEventListener('click', () => {
+      this.state.chapter2.aminuHelped = true;
+      this.audio.playCue('breath');
+      this.renderKonzaTrek();
+    });
+  }
+
+  private renderBagsNoTriage(): void {
+    const ch2 = this.state.chapter2;
+    const itemButtons = ch2.triageItems
+      .map(
+        (item) => `
+          <button class="${item.grabbed ? 'mini-btn' : item.critical ? 'primary-btn' : 'secondary-btn'} triage-grab-btn"
+            data-id="${item.id}" type="button" ${item.grabbed || ch2.triageSecondsRemaining <= 0 ? 'disabled' : ''}>
+            ${item.grabbed ? '✓ SAVED: ' : `GRAB (-${item.grabTimeSeconds}s): `}${item.label}
+          </button>
+        `
+      )
+      .join('');
+
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 2 · SCENE 3 · PRE-DAWN CAR HANDOFF · 30-SECOND TRIAGE</p>
+        <h2>"Bags, No!" — 30 Seconds Before the Door Slams</h2>
+        <p class="narrative-copy">
+          The final Sabha-bound car pulls up, but the driver points at your luggage: <strong>"Bags, no!"</strong> Everyone else is already seated and waving frantically. Two opportunistic locals are closing in on your spilled garri and laptop bags. Grab only what fits on your person before the car speeds off without you!
+        </p>
+        <p class="mono" style="font-size:1.05rem;color:${
+          ch2.triageSecondsRemaining <= 10 ? 'var(--accent-rust)' : 'var(--accent-amber)'
+        };margin:0 0 0.85rem;">
+          TIME BEFORE CAR LEAVES: ${ch2.triageSecondsRemaining}s
+        </p>
+        <div class="btn-row" style="margin-bottom:1.15rem;">
+          ${itemButtons}
+        </div>
+        <div class="btn-row">
+          <button id="btn-dart-into-car" class="primary-btn" type="button">
+            DART INTO THE SABHA CAR BEFORE THE DOOR CLOSES →
+          </button>
+        </div>
+      </section>
+    `;
+
+    this.uiRoot.querySelectorAll('.triage-grab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = (btn as HTMLElement).dataset.id as SalvageItemId;
+        const res = grabSalvageItem(this.state.chapter2, id);
+        this.state.chapter2 = res.next;
+        this.audio.playCue('coin');
+        this.renderBagsNoTriage();
+      });
+    });
+
+    document.getElementById('btn-dart-into-car')?.addEventListener('click', () => {
+      this.state.chapter2.boardedSabhaCar = true;
+      const savedLabels = this.state.chapter2.triageItems
+        .filter((i) => i.grabbed)
+        .map((i) => i.id)
+        .join(', ');
+      addJournalEntry(this.state, {
+        location: 'Sabha Highway Handoff',
+        text: `Forced to abandon my bags under "Bags, no!" — salvaged [${savedLabels || 'nothing'}] in the 30-second scramble before jumping into the moving saloon car.`,
+        tag: 'choice',
+      });
+      this.setScene('sabha_lodge');
+    });
+  }
+
+  private renderSabhaLodge(): void {
+    const ch2 = this.state.chapter2;
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 2 · SCENE 4 · SABHA, LIBYA · UMAR'S LODGE (DAY 35)</p>
+        <h2>"Your Death in the Desert Is More Money in His Pocket"</h2>
+        <p class="quote-strip">
+          Veteran Nigerian migrants Prince (Abia) and Eric (Port Harcourt) inspect your unanswered messages to Alhaji Buzu: "He lives in Agadez—you’ve passed him. He wants you arrested in Sabha’s ghetto so he never pays Umar the ${SABHA_LODGE_RELEASE_LYD} LYD release fee."
+        </p>
+        <p class="narrative-copy">
+          Umar, the retired soldier running the lodge, offers to expedite you out of Sabha tonight for <strong>${SABHA_TOTAL_DOUBLE_SPEND_LYD.toLocaleString()} LYD</strong> (${SABHA_LODGE_RELEASE_LYD} LYD release + ${SABHA_TRIPOLI_EXPEDITE_LYD} LYD Tripoli transit; your reserve: <strong>${ch2.lydBalance.toLocaleString()} LYD</strong>)—and then casually suggests you hand him your phone so he can <em>"mail it safely to Tripoli."</em>
+        </p>
+
+        <div class="btn-row">
+          <button id="btn-double-spend-keep" class="primary-btn" type="button">
+            DOUBLE-SPEND ${SABHA_TOTAL_DOUBLE_SPEND_LYD.toLocaleString()} LYD TO UMAR — REFUSE PHONE-MAIL SCAM
+          </button>
+          <button id="btn-double-spend-give" class="secondary-btn" type="button">
+            DOUBLE-SPEND & HAND OVER PHONE FOR "SAFE MAILING"
+          </button>
+          <button id="btn-wait-ghetto" class="danger-btn" type="button">
+            REFUSE DOUBLE-SPEND — TRANSFER TO HIGH-RAID SABHA GHETTO
+          </button>
+        </div>
+      </section>
+    `;
+
+    document.getElementById('btn-double-spend-keep')?.addEventListener('click', () => {
+      const res = resolveSabhaLodgeChoice(this.state.chapter2, 'double_spend_keep_phone');
+      this.state.chapter2 = res.next;
+      this.audio.playCue('coin');
+      addJournalEntry(this.state, {
+        location: "Umar's Lodge, Sabha",
+        text: 'Paid Umar 640 + 1,700 LYD to escape Sabha before a ghetto transfer, and saw through his scam to confiscate my phone under the pretext of mailing it to Tripoli.',
+        tag: 'choice',
+      });
+      this.setScene('debrief_ch2');
+    });
+
+    document.getElementById('btn-double-spend-give')?.addEventListener('click', () => {
+      const res = resolveSabhaLodgeChoice(this.state.chapter2, 'double_spend_give_phone');
+      this.state.chapter2 = res.next;
+      this.audio.playCue('alert');
+      addJournalEntry(this.state, {
+        location: "Umar's Lodge, Sabha",
+        text: 'Paid Umar 2,340 LYD, but fell for his "mail your phone to Tripoli" scam—losing my last direct link to the outside world.',
+        tag: 'warning',
+      });
+      this.setScene('debrief_ch2');
+    });
+
+    document.getElementById('btn-wait-ghetto')?.addEventListener('click', () => {
+      const res = resolveSabhaLodgeChoice(this.state.chapter2, 'wait_for_buzu_ghetto');
+      this.state.chapter2 = res.next;
+      this.audio.playCue('alert');
+      addJournalEntry(this.state, {
+        location: 'Sabha Ghetto',
+        text: 'Refused to double-spend and was dumped in the Sabha ghetto, facing constant police raids where migrants break legs scaling walls to escape.',
+        tag: 'warning',
+      });
+      this.setScene('debrief_ch2');
+    });
+  }
+
+  private renderDebriefCh2(): void {
+    const ch2 = this.state.chapter2;
+    const savedCritical = ch2.triageItems.filter((i) => i.critical && i.grabbed).length;
+    const totalCritical = ch2.triageItems.filter((i) => i.critical).length;
+
+    const journalHtml = this.state.journal
+      .map(
+        (j) =>
+          `<div class="journal-item"><strong>DAY ${j.day} · ${j.location.toUpperCase()}</strong>${j.text}</div>`
+      )
+      .join('');
+
+    const outcomeHeading = ch2.trankeCaptured
+      ? 'Captured in Al Gatrun (Tranke Detention Loop)'
+      : ch2.sentToSabhaGhetto
+      ? 'Trapped in the Sabha Ghetto'
+      : 'Departing Sabha for Braq & Tripoli (Day 35)';
+
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 2 COMPLETE · AL GATRUN → SABHA FIELD REPORT</p>
+        <h2>${outcomeHeading}</h2>
+        <p class="narrative-copy">
+          ${
+            ch2.trankeCaptured
+              ? 'Without photo verification in Al Gatrun, the unverified "taxi" diverted into a ransom compound—the exact trap that holds migrants for months of extortion.'
+              : ch2.sentToSabhaGhetto
+              ? 'Waiting on Alhaji Buzu landed you inside Sabha’s high-raid ghetto. Ahead for those who break out lie Braq’s smuggling farm, Ash Shwayrif, and Tripoli’s 1,350 LYD workshops.'
+              : 'You survived Al Gatrun’s abduction trap, the 20 km desert night trek, the 30-second "Bags, no!" scramble, and Sabha’s broker betrayal. Ahead lie Braq’s forced-labour farm, Ash Shwayrif, Ghut Shaal, and the Mediterranean coast.'
+          }
+        </p>
+
+        <div class="debrief-grid">
+          <div class="debrief-card">
+            <div class="label">Al Gatrun Tranke Trap</div>
+            <div class="value">${ch2.trankeEvaded ? 'Evaded via Photo Rule' : 'Captured (Tranke-d)'}</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">20 km Desert Trek</div>
+            <div class="value">${ch2.trekDistanceKm.toFixed(1)} km · ${ch2.aminuHelped ? 'Aminu Carried Bag' : 'Solo March'}</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">30s "Bags, No!" Salvage</div>
+            <div class="value">${savedCritical}/${totalCritical} Critical Items Saved</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">Sabha Lodge Outcome</div>
+            <div class="value">${
+              ch2.doubleSpentUmar
+                ? ch2.refusedPhoneMailScam
+                  ? 'Expedited · Phone Kept'
+                  : 'Expedited · Phone Scammed'
+                : 'Sabha Ghetto / Stranded'
+            }</div>
+          </div>
+        </div>
+
+        <div class="journal-list">${journalHtml}</div>
+
+        <p class="ethics-note">
+          <strong>Investigative Attribution:</strong> Grounded in 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, May 22 – July 7, 2026; published September 2026).
+        </p>
+
+        <div class="btn-row" style="margin-top:1rem;">
+          <button id="btn-return-title" class="primary-btn" type="button">RETURN TO TITLE</button>
+        </div>
+      </section>
+    `;
+
+    document.getElementById('btn-return-title')?.addEventListener('click', () => {
+      const prevAcc = { ...this.state.accessibility };
+      this.state = createChapter1State(this.state.mode);
+      this.state.accessibility = prevAcc;
       this.setScene('title');
     });
   }
@@ -1416,13 +1887,11 @@ class Project47DaysApp {
         sandstormIntensity: this.state.sandstormIntensity,
       });
 
-      // Update convoy progress strip
       const progEl = document.getElementById('convoy-progress');
       if (progEl) {
         progEl.style.width = `${Math.min(100, (this.convoyElapsed / this.convoyDuration) * 100).toFixed(1)}%`;
       }
 
-      // Thorn shrub timing
       const warnEl = document.getElementById('thorn-warning');
       if (!this.thornActive && this.convoyElapsed >= this.nextThornAt) {
         this.thornActive = true;
@@ -1457,7 +1926,6 @@ class Project47DaysApp {
         }
       }
 
-      // Fall-off check if wakefulness hits 0
       if (this.state.physiology.wakefulness <= 0) {
         this.state.fallenFromTruck = true;
         this.setScene('debrief');
@@ -1486,6 +1954,13 @@ class Project47DaysApp {
         nightConvoy: false,
         sandstormIntensity: this.state.sandstormIntensity,
       });
+
+      // Dehydration fail-state parity with architecture.md FSM
+      if (this.state.physiology.hydration <= 0) {
+        this.state.collapsedFromDehydration = true;
+        this.setScene('debrief');
+      }
+
       const fillEl = document.getElementById('breakdown-fill');
       if (fillEl) {
         fillEl.style.width = `${Math.min(100, (this.breakdownElapsed / this.breakdownDuration) * 100).toFixed(1)}%`;
@@ -1531,6 +2006,30 @@ class Project47DaysApp {
           this.renderCheckpoint();
         }
       }
+    } else if (this.state.scene === 'konza_trek') {
+      // Periodic highway headlight sweep every ~7 seconds
+      this.trekSweepTimer += dt;
+      const warnEl = document.getElementById('headlight-warning');
+      if (!this.trekSweepActive && this.trekSweepTimer >= 6.5) {
+        this.trekSweepActive = true;
+        this.trekSweepTimer = 0;
+        warnEl?.classList.remove('hidden');
+        this.audio.playCue('alert');
+      } else if (this.trekSweepActive && this.trekSweepTimer >= 3.2) {
+        this.trekSweepActive = false;
+        this.trekSweepTimer = 0;
+        warnEl?.classList.add('hidden');
+      }
+    } else if (this.state.scene === 'bags_no_triage') {
+      this.triageElapsed += dt;
+      if (this.triageElapsed >= 1 && this.state.chapter2.triageSecondsRemaining > 0) {
+        this.triageElapsed = 0;
+        this.state.chapter2.triageSecondsRemaining = Math.max(
+          0,
+          this.state.chapter2.triageSecondsRemaining - 1
+        );
+        this.renderBagsNoTriage();
+      }
     }
 
     // Update audio ambience & diegetic overlays
@@ -1541,7 +2040,12 @@ class Project47DaysApp {
       this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.detection / 100 : 0
     );
     this.audio.updateAmbience({
-      windLevel: this.state.scene === 'convoy_night' ? 0.95 : this.state.scene === 'breakdown_midday' ? 0.4 : 0.25,
+      windLevel:
+        this.state.scene === 'convoy_night' || this.state.scene === 'konza_trek'
+          ? 0.9
+          : this.state.scene === 'breakdown_midday' || this.state.scene === 'al_gatrun_park'
+          ? 0.4
+          : 0.25,
       engineSpeed: speedFactor,
       stressLevel,
       sandstormIntensity: this.state.sandstormIntensity,
@@ -1551,13 +2055,15 @@ class Project47DaysApp {
     // Render 3D Sahara Viewport
     this.renderer.render(dt, {
       scene: this.state.scene,
-      ducking: this.isDucking,
+      ducking: this.isDucking || this.trekProne,
       speedFactor,
       wakefulness: this.state.physiology.wakefulness,
       thermalStress: this.state.physiology.thermalStress,
       sandstormIntensity: this.state.sandstormIntensity,
       thornProgress: this.thornActive ? this.thornProgress : null,
-      searchlightSweep: this.state.scene === 'checkpoint_seguedine',
+      searchlightSweep:
+        this.state.scene === 'checkpoint_seguedine' ||
+        (this.state.scene === 'konza_trek' && this.trekSweepActive),
       searchlightX:
         this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.searchlightX : undefined,
       playerX:
@@ -1565,7 +2071,7 @@ class Project47DaysApp {
       playerZ:
         this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.playerZ : undefined,
       crouching:
-        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.crouching : false,
+        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.crouching : this.trekProne,
     });
 
     requestAnimationFrame(this.loop);

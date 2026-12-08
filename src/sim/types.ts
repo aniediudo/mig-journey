@@ -11,7 +11,18 @@ export type SceneId =
   | 'quicksand'
   | 'breakdown_midday'
   | 'checkpoint_seguedine'
-  | 'debrief';
+  | 'debrief'
+  | 'al_gatrun_park'
+  | 'konza_trek'
+  | 'bags_no_triage'
+  | 'sabha_lodge'
+  | 'debrief_ch2';
+
+export interface AccessibilitySettings {
+  tinnitusEnabled: boolean;
+  reducedVignette: boolean;
+  contentAdvisoryAccepted: boolean;
+}
 
 export interface Wallet {
   cfa: number;
@@ -99,6 +110,45 @@ export interface CheckpointOutcome {
   soldierEscalation: number; // 0-100
 }
 
+export type SalvageItemId =
+  | 'passport'
+  | 'phone'
+  | 'gpsTracker'
+  | 'garriCash'
+  | 'milkSachetCash'
+  | 'shawl'
+  | 'foodHygiene';
+
+export interface SalvageItem {
+  id: SalvageItemId;
+  label: string;
+  grabTimeSeconds: number;
+  grabbed: boolean;
+  critical: boolean;
+}
+
+export interface Chapter2State {
+  /** Al Gatrun Park */
+  shadeSpot: 'shrub' | 'peugeot' | 'truck' | 'exposed';
+  trankeAttempted: boolean;
+  trankeEvaded: boolean;
+  trankeCaptured: boolean;
+  /** Konza + 20km Desert Night Trek */
+  trekDistanceKm: number; // target 20.0 km
+  headlightSweepsDodged: number;
+  headlightSweepsSpotted: number;
+  aminuHelped: boolean;
+  /** 30-second "Bags, no!" Triage */
+  triageSecondsRemaining: number;
+  triageItems: SalvageItem[];
+  boardedSabhaCar: boolean;
+  /** Sabha Lodge (Umar's House) */
+  lydBalance: number;
+  doubleSpentUmar: boolean;
+  refusedPhoneMailScam: boolean;
+  sentToSabhaGhetto: boolean;
+}
+
 export interface JournalEntry {
   day: number;
   location: string;
@@ -109,6 +159,7 @@ export interface JournalEntry {
 export interface GameState {
   mode: ProtagonistMode;
   scene: SceneId;
+  accessibility: AccessibilitySettings;
   physiology: PhysiologyState;
   concealment: ConcealmentState;
   companions: CompanionState[];
@@ -122,6 +173,8 @@ export interface GameState {
   quicksandPushbackOutcome: ResistanceOutcomeType | null;
   sharedWaterAtBreakdown: boolean;
   checkpoint: CheckpointOutcome;
+  chapter2: Chapter2State;
   fallenFromTruck: boolean;
+  collapsedFromDehydration: boolean;
   journal: JournalEntry[];
 }
