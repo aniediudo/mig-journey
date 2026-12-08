@@ -7,8 +7,13 @@ export interface SceneVisualState {
   speedFactor: number; // 0 to 1
   wakefulness: number; // 0 to 100
   thermalStress: number; // 0 to 100
+  sandstormIntensity: number; // 0 to 1
   thornProgress: number | null; // 0 (far) to 1 (at camera)
   searchlightSweep: boolean;
+  searchlightX?: number;
+  playerX?: number;
+  playerZ?: number;
+  crouching?: boolean;
 }
 
 /**
@@ -24,6 +29,7 @@ export class SaharaRenderer {
   private ambientLight: THREE.AmbientLight;
   private dirLight: THREE.DirectionalLight;
   private checkpointSpot: THREE.SpotLight;
+  private searchlightBeam: THREE.Mesh;
   private groundMesh: THREE.Mesh;
   private groundGeo: THREE.PlaneGeometry;
   private truckGroup: THREE.Group;
@@ -34,6 +40,10 @@ export class SaharaRenderer {
   private time = 0;
   private currentScene: SceneId = 'title';
   private baseCamPos = new THREE.Vector3(0, 2.35, 1.35);
+  private baseBgColor = new THREE.Color(0x13100e);
+  private baseFogDensity = 0.028;
+  private readonly sandstormColorNight = new THREE.Color(0x7c5730);
+  private readonly sandstormColorDay = new THREE.Color(0xc78f4e);
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -56,12 +66,29 @@ export class SaharaRenderer {
     this.dirLight.position.set(18, 28, -22);
     this.scene.add(this.dirLight);
 
-    // Checkpoint searchlight
+    // Checkpoint searchlight from guard shack (5.4, 5.2, -12.5)
     this.checkpointSpot = new THREE.SpotLight(0xfff1cc, 0, 70, Math.PI / 7, 0.45, 1.1);
-    this.checkpointSpot.position.set(6, 5.5, -18);
-    this.checkpointSpot.target.position.set(0, 1.2, 0);
+    this.checkpointSpot.position.set(5.4, 5.2, -12.5);
+    this.checkpointSpot.target.position.set(0, 0.2, -3.5);
     this.scene.add(this.checkpointSpot);
     this.scene.add(this.checkpointSpot.target);
+
+    // Translucent volumetric searchlight cone so players clearly read the danger sweep
+    const beamGeo = new THREE.ConeGeometry(2.8, 16, 20, 1, true);
+    beamGeo.translate(0, -8, 0);
+    beamGeo.rotateX(Math.PI / 2);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xffe8b0,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.searchlightBeam = new THREE.Mesh(beamGeo, beamMat);
+    this.searchlightBeam.position.copy(this.checkpointSpot.position);
+    this.searchlightBeam.visible = false;
+    this.scene.add(this.searchlightBeam);
 
     // Procedural undulating Sahara desert ground
     this.groundGeo = new THREE.PlaneGeometry(180, 220, 48, 56);
@@ -102,7 +129,7 @@ export class SaharaRenderer {
     this.thornBranch.visible = false;
     this.scene.add(this.thornBranch);
 
-    // Séguédine checkpoint barrier + watchtower silhouettes
+    // Séguédine checkpoint barrier + watchtower silhouettes + stealth landmarks
     this.checkpointGroup = this.buildCheckpointProps();
     this.checkpointGroup.visible = false;
     this.scene.add(this.checkpointGroup);
@@ -208,11 +235,11 @@ export class SaharaRenderer {
   }
 
   private buildDustParticles(): THREE.Points {
-    const count = 420;
+    const count = 680;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 34;
-      positions[i * 3 + 1] = Math.random() * 5.5 + 0.2;
+      positions[i * 3] = (Math.random() - 0.5) * 38;
+      positions[i * 3 + 1] = Math.random() * 6.0 + 0.15;
       positions[i * 3 + 2] = (Math.random() - 0.5) * 60 - 10;
     }
     const geo = new THREE.BufferGeometry();
@@ -242,6 +269,8 @@ export class SaharaRenderer {
     const group = new THREE.Group();
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x4b4640, roughness: 0.85 });
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0x9b3728, roughness: 0.7 });
+    const crateMat = new THREE.MeshStandardMaterial({ color: 0x5c4a35, roughness: 0.95 });
+    const duneMat = new THREE.MeshStandardMaterial({ color: 0x5d4c3b, roughness: 0.96 });
 
     // Barrier pole
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5, 0.3), metalMat);
@@ -257,7 +286,7 @@ export class SaharaRenderer {
     shack.position.set(5.4, 1.4, -12.5);
     group.add(shack);
 
-    // Soldier silhouettes
+    // Soldier silhouettes at barrier
     const soldierMat = new THREE.MeshStandardMaterial({ color: 0x2f3330, roughness: 0.9 });
     for (const sx of [-1.4, 1.8]) {
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.35, 8), soldierMat);
@@ -268,6 +297,45 @@ export class SaharaRenderer {
       group.add(head);
     }
 
+    // Officer standing at negotiation zone (0, -4.5) with dim lantern
+    const officerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 1.38, 8), soldierMat);
+    officerBody.position.set(0, 0.9, -5.1);
+    group.add(officerBody);
+    const officerHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), soldierMat);
+    officerHead.position.set(0, 1.74, -5.1);
+    group.add(officerHead);
+    const officerLamp = new THREE.PointLight(0xffb45c, 2.4, 7.5);
+    officerLamp.position.set(0.35, 1.4, -4.7);
+    group.add(officerLamp);
+
+    // Back-of-line cover zone (-5.2, -2.4): stacked cargo crates & garri sacks in shadow
+    const crate1 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.05, 1.2), crateMat);
+    crate1.position.set(-5.6, 0.52, -2.7);
+    group.add(crate1);
+    const crate2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.78, 1.0), crateMat);
+    crate2.position.set(-4.5, 0.39, -2.0);
+    group.add(crate2);
+    const coverRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.15, 24),
+      new THREE.MeshBasicMaterial({ color: 0xc88b4b, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+    );
+    coverRing.rotation.x = -Math.PI / 2;
+    coverRing.position.set(-5.2, 0.08, -2.4);
+    group.add(coverRing);
+
+    // Perimeter dune bypass flank (7.0, -10.2)
+    const duneMound = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), duneMat);
+    duneMound.scale.set(1.5, 0.55, 1.3);
+    duneMound.position.set(8.8, 0.45, -8.8);
+    group.add(duneMound);
+    const bypassRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.35, 24),
+      new THREE.MeshBasicMaterial({ color: 0x6d856b, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+    );
+    bypassRing.rotation.x = -Math.PI / 2;
+    bypassRing.position.set(7.0, 0.08, -10.2);
+    group.add(bypassRing);
+
     return group;
   }
 
@@ -277,8 +345,8 @@ export class SaharaRenderer {
 
     if (sceneId === 'title' || sceneId === 'agadez_prep') {
       // Scorched Agadez dusk (amber-ochre fading to night)
-      this.scene.background = new THREE.Color(0x281a12);
-      this.scene.fog = new THREE.FogExp2(0x281a12, 0.022);
+      this.baseBgColor.setHex(0x281a12);
+      this.baseFogDensity = 0.022;
       this.ambientLight.color.setHex(0xd69b66);
       this.ambientLight.intensity = 0.7;
       this.dirLight.color.setHex(0xff9b54);
@@ -288,10 +356,11 @@ export class SaharaRenderer {
       this.truckGroup.visible = true;
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
+      this.searchlightBeam.visible = false;
     } else if (sceneId === 'convoy_night' || sceneId === 'quicksand') {
       // Pitch-black Sahara night, headlamps switched off
-      this.scene.background = new THREE.Color(0x090b10);
-      this.scene.fog = new THREE.FogExp2(0x090b10, 0.03);
+      this.baseBgColor.setHex(0x090b10);
+      this.baseFogDensity = 0.03;
       this.ambientLight.color.setHex(0x5b6b84);
       this.ambientLight.intensity = 0.45;
       this.dirLight.color.setHex(0x9fb5d6);
@@ -301,10 +370,11 @@ export class SaharaRenderer {
       this.truckGroup.visible = true;
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
+      this.searchlightBeam.visible = false;
     } else if (sceneId === 'breakdown_midday') {
       // Blinding white-sand 50°C Sahara midday
-      this.scene.background = new THREE.Color(0xdcc29b);
-      this.scene.fog = new THREE.FogExp2(0xdcc29b, 0.018);
+      this.baseBgColor.setHex(0xdcc29b);
+      this.baseFogDensity = 0.018;
       this.ambientLight.color.setHex(0xfff0d4);
       this.ambientLight.intensity = 1.25;
       this.dirLight.color.setHex(0xfff6e0);
@@ -314,10 +384,11 @@ export class SaharaRenderer {
       this.truckGroup.visible = true;
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
+      this.searchlightBeam.visible = false;
     } else {
       // Séguédine checkpoint & debrief (harsh spotlight in dark night)
-      this.scene.background = new THREE.Color(0x0a0b0d);
-      this.scene.fog = new THREE.FogExp2(0x0a0b0d, 0.032);
+      this.baseBgColor.setHex(0x0a0b0d);
+      this.baseFogDensity = 0.032;
       this.ambientLight.color.setHex(0x515863);
       this.ambientLight.intensity = 0.35;
       this.dirLight.color.setHex(0x8899b0);
@@ -326,8 +397,12 @@ export class SaharaRenderer {
       this.starPoints.visible = true;
       this.truckGroup.visible = false;
       this.checkpointGroup.visible = true;
-      this.checkpointSpot.intensity = 14;
+      this.checkpointSpot.intensity = 16;
+      this.searchlightBeam.visible = true;
     }
+
+    this.scene.background = this.baseBgColor.clone();
+    this.scene.fog = new THREE.FogExp2(this.baseBgColor.getHex(), this.baseFogDensity);
   }
 
   public render(dt: number, visual: SceneVisualState): void {
@@ -337,13 +412,38 @@ export class SaharaRenderer {
       this.applyAtmosphere(visual.scene);
     }
 
-    // Animate dust particles streaming past at truck speed
+    const storm = Math.max(0, Math.min(1, visual.sandstormIntensity ?? 0));
+
+    // Dynamic Sahara Sandstorm atmosphere: choking ochre fog density & color shift
+    const stormTargetColor =
+      visual.scene === 'breakdown_midday' ? this.sandstormColorDay : this.sandstormColorNight;
+    const blendedColor = this.baseBgColor.clone().lerp(stormTargetColor, storm * 0.88);
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.copy(blendedColor);
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.copy(blendedColor);
+      // Drastic visibility drop during peak sandstorm
+      this.scene.fog.density = this.baseFogDensity + storm * 0.115;
+    }
+
+    // Animate swirling dust particles (accelerates & gusts laterally during sandstorm)
     const dustPos = this.dustPoints.geometry.attributes.position as THREE.BufferAttribute;
-    const streamSpeed = 2.5 + visual.speedFactor * 36;
+    const dustMat = this.dustPoints.material as THREE.PointsMaterial;
+    dustMat.opacity = 0.42 + storm * 0.48;
+    dustMat.size = 0.18 + storm * 0.24;
+    dustMat.color.setHex(storm > 0.25 ? 0xd9a15b : 0xc9a374);
+
+    const streamSpeed = 2.5 + visual.speedFactor * 36 + storm * 26;
+    const lateralWind = storm * 19;
     for (let i = 0; i < dustPos.count; i++) {
+      let x = dustPos.getX(i) + lateralWind * dt;
+      let y = dustPos.getY(i) + Math.sin(this.time * 4.5 + i) * storm * 1.4 * dt;
       let z = dustPos.getZ(i) + streamSpeed * dt;
       if (z > 14) z = -46;
-      dustPos.setZ(i, z);
+      if (x > 19) x = -19;
+      if (y < 0.15 || y > 6.2) y = Math.random() * 5.2 + 0.2;
+      dustPos.setXYZ(i, x, y, z);
     }
     dustPos.needsUpdate = true;
 
@@ -356,32 +456,48 @@ export class SaharaRenderer {
 
     // Truck rattle & suspension jolts at 140-180 km/h
     if (this.truckGroup.visible) {
-      const shake = visual.speedFactor * 0.055;
+      const shake = visual.speedFactor * 0.055 + storm * 0.03;
       this.truckGroup.position.y = Math.sin(this.time * 24) * shake;
       this.truckGroup.rotation.z = Math.sin(this.time * 9.5) * shake * 0.55;
     }
 
-    // Camera positioning: first-person seated in spare tyre vs. ducking vs. standing at checkpoint
-    let targetY = visual.scene === 'checkpoint_seguedine' ? 1.65 : this.baseCamPos.y;
-    if (visual.ducking) {
-      targetY -= 0.72;
-    }
-    if (visual.scene === 'breakdown_midday') {
-      targetY = 1.45; // crouched beside scorching truck
-    }
-
-    // Drowsiness head-bobbing + heat sway
+    // Camera positioning: spatial stealth exploration at checkpoint vs. truck ride
     const drowsySway = Math.max(0, (50 - visual.wakefulness) / 50) * 0.14;
     const heatSway = (visual.thermalStress / 100) * 0.06;
+    const stormSway = storm * 0.16;
 
-    this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, dt * 10);
-    this.camera.position.x = Math.sin(this.time * 1.4) * (drowsySway + heatSway);
-    this.camera.position.z = visual.scene === 'checkpoint_seguedine' ? 0.5 : this.baseCamPos.z;
-    this.camera.lookAt(
-      Math.sin(this.time * 0.7) * 0.35,
-      visual.ducking ? 1.35 : 1.75 - drowsySway * 1.6,
-      -18
-    );
+    if (visual.scene === 'checkpoint_seguedine') {
+      const targetX = visual.playerX ?? 0;
+      const targetZ = visual.playerZ ?? 1.8;
+      const targetY = visual.crouching ? 1.12 : 1.65;
+      this.camera.position.x += (targetX - this.camera.position.x) * Math.min(1, dt * 10);
+      this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, dt * 10);
+      this.camera.position.z += (targetZ - this.camera.position.z) * Math.min(1, dt * 10);
+      this.camera.lookAt(
+        targetX * 0.45,
+        visual.crouching ? 1.0 : 1.45,
+        targetZ - 14
+      );
+    } else {
+      let targetY = this.baseCamPos.y;
+      if (visual.ducking) {
+        targetY -= 0.72;
+      }
+      if (visual.scene === 'breakdown_midday') {
+        targetY = 1.45; // crouched beside scorching truck
+      }
+
+      this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, dt * 10);
+      this.camera.position.x =
+        Math.sin(this.time * 1.4) * (drowsySway + heatSway) +
+        Math.sin(this.time * 6.2) * stormSway;
+      this.camera.position.z = this.baseCamPos.z;
+      this.camera.lookAt(
+        Math.sin(this.time * 0.7) * (0.35 + storm * 0.45),
+        visual.ducking ? 1.35 : 1.75 - drowsySway * 1.6,
+        -18
+      );
+    }
 
     // Thorn branch rush
     if (visual.thornProgress !== null) {
@@ -391,10 +507,16 @@ export class SaharaRenderer {
       this.thornBranch.visible = false;
     }
 
-    // Sweeping military searchlight
+    // Sweeping military searchlight + volumetric beam alignment
     if (visual.searchlightSweep) {
-      this.checkpointSpot.target.position.x = Math.sin(this.time * 0.85) * 4.5;
+      const sweepX =
+        visual.searchlightX !== undefined ? visual.searchlightX : Math.sin(this.time * 0.78) * 6.4;
+      this.checkpointSpot.target.position.set(sweepX, 0.2, -3.5);
       this.checkpointSpot.target.updateMatrixWorld();
+      this.searchlightBeam.visible = true;
+      this.searchlightBeam.lookAt(this.checkpointSpot.target.position);
+    } else {
+      this.searchlightBeam.visible = false;
     }
 
     this.renderer.render(this.scene, this.camera);

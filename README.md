@@ -31,21 +31,20 @@ All world-building, economics, terminology, and systemic mechanics are grounded 
        ──> [Mediterranean Coast / Open Sea]
 ```
 
-## Design Bible Index
+## Production Package & Design Bible Index
 
 | Document | Scope |
 | :--- | :--- |
-| [`docs/01_INVESTIGATIVE_SYNTHESIS.md`](docs/01_INVESTIGATIVE_SYNTHESIS.md) | Factual synthesis of the 4 FIJ reports: 47-day timeline, economic ledger, trafficking network anatomy, vernacular glossary, and systemic realities. |
-| [`docs/02_WORLD_AND_ROUTE_BIBLE.md`](docs/02_WORLD_AND_ROUTE_BIBLE.md) | Hub-by-hub world simulation bible from Kano to the Mediterranean: geography, ambient AI ecosystems, factions, economies, and environmental hazards. |
-| [`docs/03_SYSTEMS_AND_MECHANICS.md`](docs/03_SYSTEMS_AND_MECHANICS.md) | Core gameplay loops: Connection Man trust/abandonment network, concealment & multi-currency economy, physiological survival, cinematic set-pieces, and emergent AI. |
-| [`docs/04_NARRATIVE_CHARACTERS_AND_ETHICS.md`](docs/04_NARRATIVE_CHARACTERS_AND_ETHICS.md) | Narrative arc, branching outcomes, grounded character archetypes, and the Ethical & Documentary Grounding Charter. |
+| [`docs/world_bible.md`](docs/world_bible.md) | **Research & Lore Bible:** Verified 47-day timeline, 17 corridor location dossiers, dialect/slang glossary, 8 faction profiles, and 3 playable survival scripts. |
+| [`docs/GDD.md`](docs/GDD.md) | **Full Game Design Document:** Complete loop specifications (Survival/Physiology, Economy/Bribery, Stealth/Resistance, Convoy/Sea Physics), Mermaid mission flowcharts, and HUD-less UI wireframes. |
+| [`docs/architecture.md`](docs/architecture.md) | **Technical Architecture:** Dual-track engine plan (WebGL → Godot 4 / UE5-lite + DataTables), formal state machines, AI behavior trees, and audio-visual pipeline. |
+| [`docs/QA_ETHICS_AUDIT.md`](docs/QA_ETHICS_AUDIT.md) | **QA, Ethics & Realism Audit:** Independent verification of investigative fidelity, PEGI 16 / ESRB M Documentary Restraint compliance, and automated build/test sign-off. |
+| [`docs/01_INVESTIGATIVE_SYNTHESIS.md`](docs/01_INVESTIGATIVE_SYNTHESIS.md) | Primary FIJ investigative synthesis, economic ledger, and glossary. |
+| [`docs/05_TECHNICAL_AND_PRODUCTION_SPEC.md`](docs/05_TECHNICAL_AND_PRODUCTION_SPEC.md) | Locked 5-dimension scope, combat/vulnerability, dual-mode protagonist, and Hub-and-Corridor production constraints. |
 
 ## Repository Status
 
-- **Phase 0 (Complete):** Investigative ingestion, synthesis, and foundational World/Narrative/Mechanics Bible (`docs/`).
-- **Phase 1 (Complete):** Engine-agnostic TypeScript simulation core (`src/sim/`) with Vitest unit suite (`tests/sim.test.ts`).
-- **Phase 2 (Complete):** Playable 3D WebGL Vertical Slice — **Chapter 1: Agadez to Séguédine** (`src/renderer/saharaScene.ts`, `src/audio/soundscape.ts`, `src/main.ts`).
-- **Phase 3 (Next):** Expand Acts I–IV event graphs, build *Chapter 2: Al Gatrun & The 20 km Sabha Night Trek*, and export UE5 Blueprint/C++ DataTables.
+- **Phase 0–2 + Production Package (Complete & Audited):** Full Research & Lore Bible, GDD, Technical Architecture, QA/Ethics Audit, 17 passing simulation unit tests (`tests/sim.test.ts`), and playable 3D Vertical Slice (*Chapter 1: Agadez to Séguédine* featuring spatial `WASD`/D-pad checkpoint stealth, stamina, dynamic Sahara sandstorm visibility drop, and non-lethal resistance).
 
 ## Running Chapter 1 Locally
 

@@ -37,6 +37,8 @@ export interface ConcealmentState {
 export interface PhysiologyState {
   /** 0 (fatal dehydration) to 100 (hydrated) */
   hydration: number;
+  /** 0 (exhausted/unable to sprint) to 100 (fresh) */
+  stamina: number;
   /** Remaining water in 5.0L keg */
   waterLiters: number;
   /** Ambient temperature in Celsius (8°C night to 50°C midday) */
@@ -78,8 +80,16 @@ export interface ConnectionManState {
   promisesBroken: number;
 }
 
+export type ResistanceOutcomeType =
+  | 'dignity_victory'
+  | 'deescalated'
+  | 'assault_injury'
+  | 'severe_retaliation';
+
 export interface CheckpointOutcome {
   paidSelf: boolean;
+  stealthBypassed: boolean;
+  spotlightSpotted: boolean;
   bailedOutCompanions: boolean;
   sackPlacement: 'front' | 'back';
   surrenderPostureUsed: boolean;
@@ -103,10 +113,13 @@ export interface GameState {
   concealment: ConcealmentState;
   companions: CompanionState[];
   connectionMan: ConnectionManState;
+  /** 0 (clear) to 1 (blinding Sahara sandstorm visibility drop) */
+  sandstormIntensity: number;
   reasonsRecited: number;
   thornsDodged: number;
   thornsHit: number;
   quicksandProgress: number;
+  quicksandPushbackOutcome: ResistanceOutcomeType | null;
   sharedWaterAtBreakdown: boolean;
   checkpoint: CheckpointOutcome;
   fallenFromTruck: boolean;

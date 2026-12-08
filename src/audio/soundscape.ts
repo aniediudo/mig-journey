@@ -7,6 +7,7 @@ export class SoundscapeEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private tinnitusOsc: OscillatorNode | null = null;
@@ -56,6 +57,7 @@ export class SoundscapeEngine {
     windFilter.connect(windGain);
     windGain.connect(master);
     noise.start();
+    this.windFilter = windFilter;
     this.windGain = windGain;
 
     // 2. Toyota Tundra Engine Rumble (sawtooth + lowpass)
@@ -108,12 +110,21 @@ export class SoundscapeEngine {
     windLevel: number; // 0-1
     engineSpeed: number; // 0 (off) to 1 (180km/h)
     stressLevel: number; // 0-1 (tinnitus/dehydration)
+    sandstormIntensity?: number; // 0-1 (howling ochre sandstorm surge)
   }): void {
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const storm = Math.max(0, Math.min(1, params.sandstormIntensity ?? 0));
 
     if (this.windGain) {
-      this.windGain.gain.setTargetAtTime(0.03 + params.windLevel * 0.24, now, 0.2);
+      const targetWind = 0.03 + params.windLevel * 0.24 + storm * 0.34;
+      this.windGain.gain.setTargetAtTime(targetWind, now, 0.2);
+    }
+    if (this.windFilter) {
+      const targetFreq = 320 + params.windLevel * 120 + storm * 520;
+      const targetQ = 1.4 - storm * 0.55;
+      this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.25);
+      this.windFilter.Q.setTargetAtTime(Math.max(0.6, targetQ), now, 0.25);
     }
     if (this.engineGain && this.engineOsc) {
       this.engineGain.gain.setTargetAtTime(params.engineSpeed * 0.22, now, 0.15);

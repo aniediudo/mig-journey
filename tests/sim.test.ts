@@ -17,14 +17,28 @@ import {
 } from '../src/sim/factions';
 import {
   applyThornStrike,
+  computeSandstormIntensity,
   createInitialPhysiology,
   drinkFromKeg,
   drinkSharedCup,
   reciteReasonToLive,
   tickPhysiology,
 } from '../src/sim/physiology';
+import {
+  applyResistanceToCompanions,
+  calculateGroupSolidarity,
+  resolveResistance,
+} from '../src/sim/resistance';
+import {
+  CHECKPOINT_ZONES,
+  createInitialCheckpointSpatial,
+  detectCheckpointZone,
+  isPointInSearchlight,
+  isPointInSoldierVision,
+  stepCheckpointStealth,
+} from '../src/sim/stealth';
 
-describe('Physiology & Thermal Survival Simulation', () => {
+describe('Physiology, Stamina & Sandstorm Survival Simulation', () => {
   it('drains hydration and raises thermal stress faster in blistering sun without headwrap', () => {
     const base = { ...createInitialPhysiology(), ambientTempC: 48 };
     const shaded = tickPhysiology(base, 10, { inShade: true, exertion: 0, nightConvoy: false });
@@ -40,6 +54,41 @@ describe('Physiology & Thermal Survival Simulation', () => {
     expect(bareHead.thermalStress).toBeGreaterThan(exposed.thermalStress);
   });
 
+  it('drains stamina under exertion and recovers faster when stationary in shade', () => {
+    const base = { ...createInitialPhysiology(), stamina: 50, ambientTempC: 35 };
+    const sprinting = tickPhysiology(base, 4, { inShade: false, exertion: 0.9, nightConvoy: false });
+    expect(sprinting.stamina).toBeLessThan(base.stamina);
+
+    const shadedRest = tickPhysiology(sprinting, 4, { inShade: true, exertion: 0, nightConvoy: false });
+    const exposedRest = tickPhysiology(sprinting, 4, { inShade: false, exertion: 0, nightConvoy: false });
+    expect(shadedRest.stamina).toBeGreaterThan(sprinting.stamina);
+    expect(shadedRest.stamina).toBeGreaterThan(exposedRest.stamina);
+  });
+
+  it('models Sahara sandstorm intensity curves and accelerates hydration and stamina drain', () => {
+    expect(computeSandstormIntensity('agadez_prep', 10)).toBe(0);
+    expect(computeSandstormIntensity('convoy_night', 5)).toBe(0);
+    expect(computeSandstormIntensity('convoy_night', 21)).toBeGreaterThan(0.8);
+    expect(computeSandstormIntensity('breakdown_midday', 12)).toBeGreaterThan(0.75);
+
+    const base = { ...createInitialPhysiology(), ambientTempC: 42, stamina: 80 };
+    const clear = tickPhysiology(base, 6, {
+      inShade: false,
+      exertion: 0.2,
+      nightConvoy: false,
+      sandstormIntensity: 0,
+    });
+    const storm = tickPhysiology(base, 6, {
+      inShade: false,
+      exertion: 0.2,
+      nightConvoy: false,
+      sandstormIntensity: 0.9,
+    });
+
+    expect(storm.hydration).toBeLessThan(clear.hydration);
+    expect(storm.stamina).toBeLessThan(clear.stamina);
+  });
+
   it('drains wakefulness on night convoy and restores focus when reciting a reason to stay alive', () => {
     const base = { ...createInitialPhysiology(), ambientTempC: 14, wakefulness: 60 };
     const drowsy = tickPhysiology(base, 15, { inShade: false, exertion: 0, nightConvoy: true });
@@ -50,11 +99,12 @@ describe('Physiology & Thermal Survival Simulation', () => {
   });
 
   it('models water keg consumption and Toret shared-cup illness trade-off', () => {
-    const base = { ...createInitialPhysiology(), hydration: 40, waterLiters: 1.0 };
+    const base = { ...createInitialPhysiology(), hydration: 40, stamina: 50, waterLiters: 1.0 };
     const { next, drankLiters } = drinkFromKeg(base, 0.5);
     expect(drankLiters).toBe(0.5);
     expect(next.waterLiters).toBe(0.5);
     expect(next.hydration).toBeGreaterThan(40);
+    expect(next.stamina).toBeGreaterThan(50);
 
     const shared = drinkSharedCup(base);
     expect(shared.hydration).toBeGreaterThan(40);
@@ -123,6 +173,118 @@ describe('Concealment & Extortion Economy Simulation', () => {
     expect(paid).toBe(true);
     expect(next.paidFakeFrontSeat).toBe(true);
     expect(getTotalCash(next).cfa).toBe(before - 40000);
+  });
+});
+
+describe('Séguédine Checkpoint Spatial Stealth & Searchlight Detection', () => {
+  it('moves player spatially, clamps bounds, and reports higher exertion when sprinting vs crouching', () => {
+    const start = createInitialCheckpointSpatial();
+    const crouchStep = stepCheckpointStealth(
+      start,
+      { moveX: -1, moveZ: -1, crouching: true, sprinting: false },
+      1.0,
+      0,
+      80
+    );
+    const sprintStep = stepCheckpointStealth(
+      start,
+      { moveX: -1, moveZ: -1, crouching: false, sprinting: true },
+      1.0,
+      0,
+      80
+    );
+
+    expect(crouchStep.next.playerX).toBeLessThan(start.playerX);
+    expect(crouchStep.next.playerZ).toBeLessThan(start.playerZ);
+    expect(sprintStep.next.playerX).toBeLessThan(crouchStep.next.playerX);
+    expect(sprintStep.exertion).toBeGreaterThan(crouchStep.exertion);
+  });
+
+  it('detects searchlight cone hits, soldier vision range, and spikes detection until caught', () => {
+    // At t = 0, searchlight targets x = 0, z = -3.5
+    expect(isPointInSearchlight(0, -3.5, 0)).toBe(true);
+    expect(isPointInSearchlight(-7.5, -2.0, 0)).toBe(false);
+
+    // Standing near soldier at (-1.4, -7.2) triggers vision, crouching shrinks range
+    expect(isPointInSoldierVision(-1.4, -4.2, false)).toBe(true);
+    expect(isPointInSoldierVision(-1.4, -4.2, true)).toBe(false);
+
+    let state = { ...createInitialCheckpointSpatial(), playerX: 0, playerZ: -3.5 };
+    for (let i = 0; i < 6; i++) {
+      state = stepCheckpointStealth(
+        state,
+        { moveX: 0, moveZ: 0, crouching: false, sprinting: false },
+        0.5,
+        0,
+        80
+      ).next;
+    }
+    expect(state.inSpotlight).toBe(true);
+    expect(state.detection).toBe(100);
+    expect(state.caughtBySpotlight).toBe(true);
+  });
+
+  it('identifies officer, back-of-line cover, and perimeter dune bypass zones accurately', () => {
+    expect(detectCheckpointZone(CHECKPOINT_ZONES.officer.x, CHECKPOINT_ZONES.officer.z)).toBe('officer');
+    expect(detectCheckpointZone(CHECKPOINT_ZONES.back_cover.x, CHECKPOINT_ZONES.back_cover.z)).toBe(
+      'back_cover'
+    );
+    expect(
+      detectCheckpointZone(CHECKPOINT_ZONES.perimeter_bypass.x, CHECKPOINT_ZONES.perimeter_bypass.z)
+    ).toBe('perimeter_bypass');
+    expect(detectCheckpointZone(0, 1.8)).toBe('none');
+  });
+});
+
+describe('Improvised Non-Lethal Resistance & Retaliation State Machine', () => {
+  it('computes group solidarity from active companions and resolves all four outcomes', () => {
+    const crew = createInitialCompanions();
+    const baseSolidarity = calculateGroupSolidarity(crew);
+    expect(baseSolidarity).toBeGreaterThan(50);
+
+    const victory = resolveResistance({
+      action: 'refuse_slap',
+      groupSolidarity: 75,
+      threatThreshold: 55,
+      playerStamina: 70,
+      armedThreat: false,
+    });
+    expect(victory.outcome).toBe('dignity_victory');
+    expect(victory.injuryDelta).toBe(0);
+    expect(victory.solidarityDelta).toBeGreaterThan(0);
+
+    const deescalated = resolveResistance({
+      action: 'refuse_slap',
+      groupSolidarity: 52,
+      threatThreshold: 58,
+      playerStamina: 60,
+      armedThreat: false,
+    });
+    expect(deescalated.outcome).toBe('deescalated');
+
+    const assault = resolveResistance({
+      action: 'block_and_stand',
+      groupSolidarity: 42,
+      threatThreshold: 65,
+      playerStamina: 50,
+      armedThreat: false,
+    });
+    expect(assault.outcome).toBe('assault_injury');
+    expect(assault.injuryDelta).toBeGreaterThan(15);
+
+    const severe = resolveResistance({
+      action: 'refuse_slap',
+      groupSolidarity: 35,
+      threatThreshold: 72,
+      playerStamina: 25,
+      armedThreat: true,
+    });
+    expect(severe.outcome).toBe('severe_retaliation');
+    expect(severe.injuryDelta).toBeGreaterThan(assault.injuryDelta);
+    expect(severe.escalationDelta).toBeGreaterThan(assault.escalationDelta);
+
+    const boostedCrew = applyResistanceToCompanions(crew, victory.solidarityDelta);
+    expect(calculateGroupSolidarity(boostedCrew)).toBeGreaterThan(baseSolidarity);
   });
 });
 

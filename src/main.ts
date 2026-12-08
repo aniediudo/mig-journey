@@ -17,12 +17,28 @@ import {
 } from './sim/factions';
 import {
   applyThornStrike,
+  clamp,
+  computeSandstormIntensity,
   drinkFromKeg,
   drinkSharedCup,
   REASONS_TO_STAY_ALIVE,
   reciteReasonToLive,
   tickPhysiology,
 } from './sim/physiology';
+import {
+  applyResistanceToCompanions,
+  calculateGroupSolidarity,
+  resolveResistance,
+  type ResistanceResult,
+} from './sim/resistance';
+import {
+  CHECKPOINT_BOUNDS,
+  CHECKPOINT_ZONES,
+  createInitialCheckpointSpatial,
+  stepCheckpointStealth,
+  type CheckpointSpatialState,
+  type CheckpointZone,
+} from './sim/stealth';
 import type { GameState, StashItem, StorageSlot } from './sim/types';
 
 class Project47DaysApp {
@@ -37,6 +53,7 @@ class Project47DaysApp {
   private hudPlace: HTMLElement;
   private hudTemp: HTMLElement;
   private fxHeat: HTMLElement;
+  private fxSandstorm: HTMLElement;
   private fxBlood: HTMLElement;
   private eyelidTop: HTMLElement;
   private eyelidBottom: HTMLElement;
@@ -56,7 +73,19 @@ class Project47DaysApp {
   private breakdownElapsed = 0;
   private readonly breakdownDuration = 22;
   private breakdownDecisionMade = false;
-  private checkpointStep: 'bribe' | 'unload' | 'solidarity' = 'bribe';
+  private sandstormLogged = false;
+
+  // Quicksand & checkpoint non-lethal resistance state
+  private quicksandResistanceResult: ResistanceResult | null = null;
+  private checkpointResistanceResult: ResistanceResult | null = null;
+
+  // Séguédine checkpoint spatial stealth state
+  private checkpointStep: 'explore' | 'bribe' | 'unload' | 'solidarity' = 'explore';
+  private checkpointSpatial: CheckpointSpatialState = createInitialCheckpointSpatial();
+  private checkpointElapsed = 0;
+  private lastRenderedZone: CheckpointZone = 'none';
+  private moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+  private isCrouching = false;
   private chosenPosture = true;
   private chosenBribe = 10000;
   private chosenSackPlacement: 'front' | 'back' = 'back';
@@ -69,6 +98,7 @@ class Project47DaysApp {
     this.hudPlace = document.getElementById('hud-place') as HTMLElement;
     this.hudTemp = document.getElementById('hud-temp') as HTMLElement;
     this.fxHeat = document.getElementById('fx-heat') as HTMLElement;
+    this.fxSandstorm = document.getElementById('fx-sandstorm') as HTMLElement;
     this.fxBlood = document.getElementById('fx-blood') as HTMLElement;
     this.eyelidTop = document.querySelector('.eyelid-top') as HTMLElement;
     this.eyelidBottom = document.querySelector('.eyelid-bottom') as HTMLElement;
@@ -122,13 +152,39 @@ class Project47DaysApp {
           e.preventDefault();
           this.handleQuicksandDig();
         }
+      } else if (this.state.scene === 'checkpoint_seguedine' && this.checkpointStep === 'explore') {
+        const key = e.key.toLowerCase();
+        if (key === 'w' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          this.moveInput.up = true;
+        } else if (key === 's' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          this.moveInput.down = true;
+        } else if (key === 'a' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this.moveInput.left = true;
+        } else if (key === 'd' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          this.moveInput.right = true;
+        } else if (e.key === 'Shift') {
+          this.moveInput.sprint = true;
+        } else if (key === 'c') {
+          this.isCrouching = !this.isCrouching;
+          this.syncStealthToggleButtons();
+        }
       }
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') {
+      const key = e.key.toLowerCase();
+      if (key === 's' || e.key === 'ArrowDown') {
         this.isDucking = false;
+        this.moveInput.down = false;
       }
+      if (key === 'w' || e.key === 'ArrowUp') this.moveInput.up = false;
+      if (key === 'a' || e.key === 'ArrowLeft') this.moveInput.left = false;
+      if (key === 'd' || e.key === 'ArrowRight') this.moveInput.right = false;
+      if (e.key === 'Shift') this.moveInput.sprint = false;
     });
   }
 
@@ -160,6 +216,15 @@ class Project47DaysApp {
         ? 'Cracked lips, dizziness rising in the heat.'
         : 'Severe dehydration — vision narrowing, legs unsteady.';
 
+    const staminaDesc =
+      physiology.stamina > 65
+        ? 'Legs steady; breath even.'
+        : physiology.stamina > 30
+        ? 'Breathing ragged; shoulders heavy from digging and sand.'
+        : 'Spent — sprinting impossible until you catch your breath.';
+
+    const solidarity = calculateGroupSolidarity(companions);
+
     const itemsHtml = concealment.items
       .map((item) => {
         const status = item.confiscated
@@ -186,6 +251,7 @@ class Project47DaysApp {
       <div class="status-block">
         <h4>Body & Water Keg</h4>
         <p class="status-line">${bodyDesc}</p>
+        <p class="status-line"><strong>Stamina:</strong> ${staminaDesc} (${Math.round(physiology.stamina)}%)</p>
         <p class="status-line"><strong>5L Keg:</strong> ${waterDesc}</p>
         <p class="status-line"><strong>Headwrap:</strong> ${physiology.headwrapIntact ? 'Intact (shielding sun & dust)' : 'Torn off by desert thorns'}</p>
         <div class="btn-row" style="margin-top:0.65rem;">
@@ -211,7 +277,7 @@ class Project47DaysApp {
       </div>
 
       <div class="status-block">
-        <h4>Companions on the Tundra</h4>
+        <h4>Companions on the Tundra · Solidarity ${solidarity}/100</h4>
         ${crewHtml}
       </div>
     `;
@@ -235,6 +301,9 @@ class Project47DaysApp {
 
   private setScene(scene: GameState['scene']): void {
     this.state.scene = scene;
+    this.state.sandstormIntensity = 0;
+    this.moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+    this.isCrouching = false;
     this.toggleBelongingsDrawer(false);
 
     if (scene === 'agadez_prep') {
@@ -245,6 +314,7 @@ class Project47DaysApp {
       this.state.physiology.ambientTempC = 14;
       this.state.physiology.wakefulness = 84;
       this.convoyElapsed = 0;
+      this.sandstormLogged = false;
       this.thornActive = false;
       this.thornProgress = 0;
       this.nextThornAt = 6.5;
@@ -252,16 +322,22 @@ class Project47DaysApp {
     } else if (scene === 'quicksand') {
       this.state.physiology.ambientTempC = 16;
       this.state.quicksandProgress = 0;
+      this.quicksandResistanceResult = null;
     } else if (scene === 'breakdown_midday') {
       this.state.physiology.day = 23;
       this.state.physiology.ambientTempC = 49;
       this.breakdownElapsed = 0;
       this.breakdownDecisionMade = false;
+      this.sandstormLogged = false;
       this.state.connectionMan = advanceConnectionManDecay(this.state.connectionMan, 0.72);
     } else if (scene === 'checkpoint_seguedine') {
       this.state.physiology.day = 24;
       this.state.physiology.ambientTempC = 18;
-      this.checkpointStep = 'bribe';
+      this.checkpointStep = 'explore';
+      this.checkpointSpatial = createInitialCheckpointSpatial();
+      this.checkpointElapsed = 0;
+      this.lastRenderedZone = 'none';
+      this.checkpointResistanceResult = null;
       this.state.connectionMan = advanceConnectionManDecay(this.state.connectionMan, 0.9);
       this.audio.playCue('alert');
     }
@@ -297,6 +373,9 @@ class Project47DaysApp {
     // Heat haze glow
     const heatOpacity = Math.max(0, (thermalStress - 20) / 80);
     this.fxHeat.style.opacity = String(heatOpacity.toFixed(2));
+
+    // Sahara sandstorm choking ochre visibility drop
+    this.fxSandstorm.style.opacity = String((this.state.sandstormIntensity * 0.85).toFixed(2));
 
     // Blood/injury peripheral vignette
     this.fxBlood.style.opacity = String((injury / 100).toFixed(2));
@@ -541,6 +620,9 @@ class Project47DaysApp {
   private renderConvoyNight(): void {
     this.uiRoot.innerHTML = `
       <section class="convoy-overlay">
+        <div id="sandstorm-warning" class="sandstorm-banner hidden">
+          SAHARA SANDSTORM SURGE — VISIBILITY DROPPING · STAMINA & HYDRATION DRAINING FASTER
+        </div>
         <div id="thorn-warning" class="thorn-banner hidden">
           LOW ACACIA THORNS AHEAD — HOLD [S / ↓] OR PRESS DUCK NOW
         </div>
@@ -581,22 +663,41 @@ class Project47DaysApp {
   }
 
   private renderQuicksand(): void {
+    const solidarity = calculateGroupSolidarity(this.state.companions);
+    const res = this.quicksandResistanceResult;
+    const outcomeHtml = res
+      ? `<div class="resistance-result outcome-${res.outcome}">
+          <strong class="mono" style="text-transform:uppercase;font-size:0.72rem;display:block;margin-bottom:0.25rem;">
+            NON-LETHAL PUSHBACK OUTCOME: ${res.outcome.replace('_', ' ')}
+          </strong>
+          ${res.narrative}
+        </div>`
+      : '';
+
     this.uiRoot.innerHTML = `
       <section class="stage-panel">
-        <p class="eyebrow">SET-PIECE · 04:10 AM · BOGGED IN QUICKSAND</p>
+        <p class="eyebrow">SET-PIECE · 04:10 AM · BOGGED IN QUICKSAND · SOLIDARITY ${solidarity}/100</p>
         <h2>"Aya Aya Come You!"</h2>
         <p class="quote-strip">
-          A frail trafficker with a knife tucked in his waist grabs your collar and shoves you toward the buried rear tyre. The slippery sand swallows half the force you push.
+          A frail trafficker with a knife tucked in his waist grabs your collar and raises his palm to slap you toward the buried rear tyre. The slippery sand swallows half the force you push.
         </p>
         <p class="narrative-copy">
-          Dig the wet sand from around the rim with your bare hands and push with Austin, Samuel, and Bamidele before the traffickers escalate.
+          Dig the wet sand from around the rim with your bare hands and push with Austin, Samuel, and Bamidele—or catch his wrist and stand ground together (non-lethal resistance, gated by Group Solidarity vs. Threat Threshold 58).
         </p>
+        ${outcomeHtml}
         <div class="tactile-track">
           <div id="quicksand-fill" class="tactile-fill" style="width:${this.state.quicksandProgress}%"></div>
         </div>
         <div class="btn-row">
           <button id="btn-dig-push" class="primary-btn" type="button">
             EXCAVATE TYRE & PUSH [SPACE / CLICK]
+          </button>
+          <button id="btn-quicksand-pushback" class="secondary-btn" type="button" ${res ? 'disabled' : ''}>
+            ${
+              res
+                ? `PUSHBACK RESOLVED (${res.outcome.replace('_', ' ').toUpperCase()})`
+                : 'REFUSE SLAP & STAND GROUND WITH COMPANIONS (NON-LETHAL)'
+            }
           </button>
         </div>
       </section>
@@ -605,16 +706,51 @@ class Project47DaysApp {
     document.getElementById('btn-dig-push')?.addEventListener('click', () => {
       this.handleQuicksandDig();
     });
+
+    document.getElementById('btn-quicksand-pushback')?.addEventListener('click', () => {
+      if (this.quicksandResistanceResult) return;
+      const result = resolveResistance({
+        action: 'refuse_slap',
+        groupSolidarity: calculateGroupSolidarity(this.state.companions),
+        threatThreshold: 58,
+        playerStamina: this.state.physiology.stamina,
+        armedThreat: false,
+      });
+
+      this.quicksandResistanceResult = result;
+      this.state.quicksandPushbackOutcome = result.outcome;
+      this.state.physiology.injury = clamp(this.state.physiology.injury + result.injuryDelta, 0, 100);
+      this.state.physiology.stamina = clamp(this.state.physiology.stamina - result.staminaCost, 0, 100);
+      this.state.companions = applyResistanceToCompanions(this.state.companions, result.solidarityDelta);
+
+      if (result.outcome === 'dignity_victory') {
+        this.state.quicksandProgress = Math.min(100, this.state.quicksandProgress + 24);
+        this.audio.playCue('breath');
+      } else {
+        this.audio.playCue('alert');
+      }
+
+      addJournalEntry(this.state, {
+        location: 'Sahara Quicksand',
+        text: `Non-lethal pushback against trafficker (${result.outcome.replace('_', ' ')}): ${result.narrative}`,
+        tag: result.outcome === 'dignity_victory' ? 'solidarity' : 'warning',
+      });
+
+      this.renderQuicksand();
+    });
   }
 
   private renderBreakdownMidday(): void {
     const p = this.state.physiology;
     this.uiRoot.innerHTML = `
       <section class="stage-panel">
+        <div id="sandstorm-warning" class="sandstorm-banner ${this.state.sandstormIntensity > 0.35 ? '' : 'hidden'}">
+          BLINDING OCHRE DUST SQUALL — VISIBILITY DROPPING · STAMINA & HYDRATION DRAINING FASTER
+        </div>
         <p class="eyebrow">SCENE 3 · OPEN SAHARA · 49°C · FUEL PUMP FAILURE</p>
         <h2>Three Hours Without Shade</h2>
         <p class="narrative-copy">
-          One of the convoy trucks breaks down in endless white sand. There is no tree, no hut, no well. The traffickers sit inside the cabs while driving you away from the shade under the repair truck. Your 5L keg holds <strong>${p.waterLiters.toFixed(1)}L</strong>. Samuel and Bamidele have nothing—their lips are cracked white.
+          One of the convoy trucks breaks down in endless white sand. There is no tree, no hut, no well. The traffickers sit inside the cabs while driving you away from the shade under the repair truck. Your 5L keg holds <strong>${p.waterLiters.toFixed(1)}L</strong> · Stamina <strong>${Math.round(p.stamina)}%</strong>. Samuel and Bamidele have nothing—their lips are cracked white.
         </p>
         <div class="tactile-track">
           <div id="breakdown-fill" class="tactile-fill" style="width:${Math.min(
@@ -686,19 +822,257 @@ class Project47DaysApp {
     });
   }
 
+  private syncStealthToggleButtons(): void {
+    const crouchBtn = document.getElementById('btn-crouch-toggle');
+    if (crouchBtn) {
+      crouchBtn.textContent = this.isCrouching ? 'POSTURE: CROUCH [C]' : 'POSTURE: STAND [C]';
+      crouchBtn.classList.toggle('active', this.isCrouching);
+    }
+  }
+
+  private worldToRadarPercent(x: number, z: number): { left: number; top: number } {
+    const left =
+      ((x - CHECKPOINT_BOUNDS.minX) / (CHECKPOINT_BOUNDS.maxX - CHECKPOINT_BOUNDS.minX)) * 100;
+    const top =
+      ((z - CHECKPOINT_BOUNDS.minZ) / (CHECKPOINT_BOUNDS.maxZ - CHECKPOINT_BOUNDS.minZ)) * 100;
+    return {
+      left: clamp(left, 4, 96),
+      top: clamp(top, 8, 92),
+    };
+  }
+
+  private updateStealthHUD(): void {
+    const sp = this.checkpointSpatial;
+    const playerDot = document.getElementById('radar-player');
+    const beamEl = document.getElementById('radar-beam');
+    const detFill = document.getElementById('stealth-detection-fill');
+    const stamFill = document.getElementById('stealth-stamina-fill');
+    const detLabel = document.getElementById('stealth-detection-label');
+    const stamLabel = document.getElementById('stealth-stamina-label');
+    const actionBtn = document.getElementById('btn-zone-action') as HTMLButtonElement | null;
+
+    if (playerDot) {
+      const pos = this.worldToRadarPercent(sp.playerX, sp.playerZ);
+      playerDot.style.left = `${pos.left.toFixed(1)}%`;
+      playerDot.style.top = `${pos.top.toFixed(1)}%`;
+      playerDot.classList.toggle('spotted', sp.inSpotlight || sp.inSoldierVision);
+    }
+
+    if (beamEl) {
+      const beamPos = this.worldToRadarPercent(sp.searchlightX, -3.5);
+      beamEl.style.left = `${beamPos.left.toFixed(1)}%`;
+    }
+
+    if (detFill) detFill.style.width = `${Math.round(sp.detection)}%`;
+    if (stamFill) stamFill.style.width = `${Math.round(this.state.physiology.stamina)}%`;
+    if (detLabel) {
+      detLabel.textContent = sp.inSpotlight
+        ? `IN SEARCHLIGHT CONE! (${Math.round(sp.detection)}%)`
+        : sp.inSoldierVision
+        ? `IN SOLDIER VISION (${Math.round(sp.detection)}%)`
+        : `SHADOW EXPOSURE (${Math.round(sp.detection)}%)`;
+    }
+    if (stamLabel) {
+      stamLabel.textContent = `STAMINA (${Math.round(this.state.physiology.stamina)}%)`;
+    }
+
+    if (actionBtn && sp.activeZone !== this.lastRenderedZone) {
+      this.lastRenderedZone = sp.activeZone;
+      if (sp.activeZone === 'officer') {
+        actionBtn.disabled = false;
+        actionBtn.className = 'primary-btn';
+        actionBtn.textContent = 'APPROACH OFFICER TO NEGOTIATE / BRIBE';
+      } else if (sp.activeZone === 'back_cover') {
+        actionBtn.disabled = sp.sackStashedAtBack;
+        actionBtn.className = 'primary-btn';
+        actionBtn.textContent = sp.sackStashedAtBack
+          ? 'GARRI SACK STASHED IN BACK COVER — MOVE TO OFFICER OR DUNES'
+          : 'STASH 12.5KG GARRI SACK IN BACK COVER ZONE';
+      } else if (sp.activeZone === 'perimeter_bypass') {
+        actionBtn.disabled = false;
+        actionBtn.className = 'primary-btn';
+        actionBtn.textContent = 'SLIP PAST PERIMETER DUNES (STEALTH BYPASS)';
+      } else {
+        actionBtn.disabled = true;
+        actionBtn.className = 'secondary-btn';
+        actionBtn.textContent = 'MOVE TO OFFICER, BACK COVER, OR EAST DUNES (WASD / ARROWS)';
+      }
+    }
+  }
+
   private renderCheckpoint(): void {
     const totalCfa = getTotalCash(this.state.concealment).cfa;
 
-    if (this.checkpointStep === 'bribe') {
+    if (this.checkpointStep === 'explore') {
+      const officerPos = this.worldToRadarPercent(CHECKPOINT_ZONES.officer.x, CHECKPOINT_ZONES.officer.z);
+      const coverPos = this.worldToRadarPercent(
+        CHECKPOINT_ZONES.back_cover.x,
+        CHECKPOINT_ZONES.back_cover.z
+      );
+      const bypassPos = this.worldToRadarPercent(
+        CHECKPOINT_ZONES.perimeter_bypass.x,
+        CHECKPOINT_ZONES.perimeter_bypass.z
+      );
+
+      this.uiRoot.innerHTML = `
+        <section class="stage-panel">
+          <p class="eyebrow">SCENE 4 · SÉGUÉDINE ("SIGIDIM") CHECKPOINT · LIVE 3D PERIMETER STEALTH</p>
+          <h2>Evade the Searchlight — Choose Your Approach</h2>
+          <p class="narrative-copy">
+            Move across the dark checkpoint yard (<strong>WASD / Arrow Keys</strong> or the tactile pad, <strong>C</strong> to crouch, <strong>Shift</strong> to sprint). Stay out of the sweeping guard-tower spotlight: haul your <strong>garri sack</strong> to the west back-of-line cover, approach the <strong>officer</strong> to negotiate, or flank wide east through the dunes for a <strong>Stealth Bypass</strong>.
+          </p>
+
+          <div class="stealth-meters">
+            <div class="meter-box">
+              <label id="stealth-detection-label">SHADOW EXPOSURE (0%)</label>
+              <div class="tactile-track" style="margin:0;">
+                <div id="stealth-detection-fill" class="tactile-fill danger" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="meter-box">
+              <label id="stealth-stamina-label">STAMINA (${Math.round(this.state.physiology.stamina)}%)</label>
+              <div class="tactile-track" style="margin:0;">
+                <div id="stealth-stamina-fill" class="tactile-fill sage" style="width:${Math.round(this.state.physiology.stamina)}%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stealth-layout">
+            <div class="perimeter-radar" aria-label="Checkpoint Perimeter Radar">
+              <div id="radar-beam" class="radar-beam" style="left:50%"></div>
+              <div class="radar-zone zone-cover" style="left:${coverPos.left.toFixed(1)}%;top:${coverPos.top.toFixed(1)}%">
+                BACK COVER${this.checkpointSpatial.sackStashedAtBack ? ' ✓' : ''}
+              </div>
+              <div class="radar-zone zone-officer" style="left:${officerPos.left.toFixed(1)}%;top:${officerPos.top.toFixed(1)}%">
+                OFFICER
+              </div>
+              <div class="radar-zone zone-bypass" style="left:${bypassPos.left.toFixed(1)}%;top:${bypassPos.top.toFixed(1)}%">
+                DUNE BYPASS
+              </div>
+              <div id="radar-player" class="radar-player" style="left:50%;top:90%"></div>
+            </div>
+
+            <div class="dpad-wrap">
+              <div class="dpad-grid">
+                <span></span>
+                <button class="dpad-btn" data-dir="up" type="button">W ↑</button>
+                <span></span>
+                <button class="dpad-btn" data-dir="left" type="button">A ←</button>
+                <button class="dpad-btn" data-dir="down" type="button">S ↓</button>
+                <button class="dpad-btn" data-dir="right" type="button">D →</button>
+              </div>
+              <div class="btn-row" style="gap:0.4rem;">
+                <button id="btn-crouch-toggle" class="mini-btn" type="button">POSTURE: STAND [C]</button>
+                <button id="btn-sprint-hold" class="mini-btn" type="button">SPRINT [SHIFT]</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-zone-action" class="secondary-btn" type="button" disabled>
+              MOVE TO OFFICER, BACK COVER, OR EAST DUNES (WASD / ARROWS)
+            </button>
+            <button id="btn-skip-to-officer" class="ghost-btn" type="button">
+              STEP STRAIGHT TO OFFICER LINE
+            </button>
+          </div>
+        </section>
+      `;
+
+      // Bind tactile D-pad hold controls (mouse + touch)
+      this.uiRoot.querySelectorAll('.dpad-btn').forEach((el) => {
+        const dir = (el as HTMLElement).dataset.dir as 'up' | 'down' | 'left' | 'right';
+        const setDir = (active: boolean) => {
+          this.moveInput[dir] = active;
+          el.classList.toggle('active', active);
+        };
+        el.addEventListener('mousedown', () => setDir(true));
+        el.addEventListener('mouseup', () => setDir(false));
+        el.addEventListener('mouseleave', () => setDir(false));
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          setDir(true);
+        });
+        el.addEventListener('touchend', () => setDir(false));
+      });
+
+      document.getElementById('btn-crouch-toggle')?.addEventListener('click', () => {
+        this.isCrouching = !this.isCrouching;
+        this.syncStealthToggleButtons();
+      });
+
+      const sprintBtn = document.getElementById('btn-sprint-hold');
+      sprintBtn?.addEventListener('mousedown', () => (this.moveInput.sprint = true));
+      sprintBtn?.addEventListener('mouseup', () => (this.moveInput.sprint = false));
+      sprintBtn?.addEventListener('mouseleave', () => (this.moveInput.sprint = false));
+      sprintBtn?.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        this.moveInput.sprint = true;
+      });
+      sprintBtn?.addEventListener('touchend', () => (this.moveInput.sprint = false));
+
+      document.getElementById('btn-zone-action')?.addEventListener('click', () => {
+        const zone = this.checkpointSpatial.activeZone;
+        if (zone === 'back_cover' && !this.checkpointSpatial.sackStashedAtBack) {
+          this.checkpointSpatial.sackStashedAtBack = true;
+          this.chosenSackPlacement = 'back';
+          this.audio.playCue('dig');
+          addJournalEntry(this.state, {
+            location: 'Séguédine Perimeter',
+            text: 'Hauled the 12.5 kg garri sack under shadow cover behind the rear cargo crates while the searchlight swept past.',
+            tag: 'observation',
+          });
+          this.lastRenderedZone = 'none';
+          this.renderCheckpoint();
+        } else if (zone === 'officer') {
+          this.moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+          this.checkpointStep = 'bribe';
+          this.renderCheckpoint();
+        } else if (zone === 'perimeter_bypass') {
+          this.moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+          this.state.checkpoint.stealthBypassed = true;
+          this.state.checkpoint.sackPlacement = 'back';
+          this.audio.playCue('breath');
+          addJournalEntry(this.state, {
+            location: 'Séguédine Dunes',
+            text: 'Timed the guard-tower searchlight sweep and skirted the east dunes past the barrier—avoiding the 10,000 CFA extortion and sack slash entirely.',
+            tag: 'choice',
+          });
+          this.checkpointStep = 'solidarity';
+          this.renderCheckpoint();
+        }
+      });
+
+      document.getElementById('btn-skip-to-officer')?.addEventListener('click', () => {
+        this.moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+        this.checkpointStep = 'bribe';
+        this.renderCheckpoint();
+      });
+
+      this.lastRenderedZone = 'none';
+      this.updateStealthHUD();
+    } else if (this.checkpointStep === 'bribe') {
+      const spottedWarning = this.state.checkpoint.spotlightSpotted
+        ? `<div class="resistance-result outcome-assault_injury">
+            <strong class="mono" style="font-size:0.72rem;">CAUGHT IN SEARCHLIGHT CONE</strong><br/>
+            The watchtower spotlight pinned you in the open. Soldiers rush forward with rifles raised—escalation is already heightened.
+          </div>`
+        : '';
+
       this.uiRoot.innerHTML = `
         <section class="stage-panel">
           <p class="eyebrow">SCENE 4 · SÉGUÉDINE ("SIGIDIM") MILITARY CHECKPOINT · 11:20 PM</p>
           <h2>"Your Money or I Shoot You!"</h2>
+          ${spottedWarning}
           <p class="quote-strip">
             Oumarou is waved aside as a Nigerien citizen. A soldier in grey fatigues aims his rifle at the rest of you: "Each of you, 10,000 CFA."
           </p>
           <p class="narrative-copy">
-            Your outer decoy pocket holds <strong>${this.state.concealment.cash.outerPocket.cfa.toLocaleString()} CFA</strong> (Total available: ${totalCfa.toLocaleString()} CFA). How you hold your body and respond determines whether they escalate to a full strip search.
+            Your outer decoy pocket holds <strong>${this.state.concealment.cash.outerPocket.cfa.toLocaleString()} CFA</strong> (Total available: ${totalCfa.toLocaleString()} CFA). ${
+              this.checkpointSpatial.sackStashedAtBack
+                ? 'Your garri sack is already tucked safely in the back-of-line cover.'
+                : 'How you hold your body and respond determines whether they escalate to a full strip search.'
+            }
           </p>
           <div class="btn-row">
             <button id="btn-comply-pay" class="primary-btn" type="button" ${totalCfa < 10000 ? 'disabled' : ''}>
@@ -717,23 +1091,38 @@ class Project47DaysApp {
       document.getElementById('btn-comply-pay')?.addEventListener('click', () => {
         this.chosenPosture = true;
         this.chosenBribe = 10000;
-        this.checkpointStep = 'unload';
         this.audio.playCue('coin');
-        this.renderCheckpoint();
+        if (this.checkpointSpatial.sackStashedAtBack) {
+          this.chosenSackPlacement = 'back';
+          this.resolveCheckpointAndContinue();
+        } else {
+          this.checkpointStep = 'unload';
+          this.renderCheckpoint();
+        }
       });
       document.getElementById('btn-beg-half')?.addEventListener('click', () => {
         this.chosenPosture = true;
         this.chosenBribe = 5000;
-        this.checkpointStep = 'unload';
         this.audio.playCue('alert');
-        this.renderCheckpoint();
+        if (this.checkpointSpatial.sackStashedAtBack) {
+          this.chosenSackPlacement = 'back';
+          this.resolveCheckpointAndContinue();
+        } else {
+          this.checkpointStep = 'unload';
+          this.renderCheckpoint();
+        }
       });
       document.getElementById('btn-refuse')?.addEventListener('click', () => {
         this.chosenPosture = false;
         this.chosenBribe = 0;
-        this.checkpointStep = 'unload';
         this.audio.playCue('alert');
-        this.renderCheckpoint();
+        if (this.checkpointSpatial.sackStashedAtBack) {
+          this.chosenSackPlacement = 'back';
+          this.resolveCheckpointAndContinue();
+        } else {
+          this.checkpointStep = 'unload';
+          this.renderCheckpoint();
+        }
       });
     } else if (this.checkpointStep === 'unload') {
       this.uiRoot.innerHTML = `
@@ -764,35 +1153,63 @@ class Project47DaysApp {
       });
     } else {
       const remainingCfa = getTotalCash(this.state.concealment).cfa;
+      const solidarity = calculateGroupSolidarity(this.state.companions);
+      const res = this.checkpointResistanceResult;
+      const resHtml = res
+        ? `<div class="resistance-result outcome-${res.outcome}">
+            <strong class="mono" style="text-transform:uppercase;font-size:0.72rem;display:block;margin-bottom:0.25rem;">
+              COLLECTIVE STAND OUTCOME: ${res.outcome.replace('_', ' ')}
+            </strong>
+            ${res.narrative}
+          </div>`
+        : '';
+
       this.uiRoot.innerHTML = `
         <section class="stage-panel">
-          <p class="eyebrow">SÉGUÉDINE CHECKPOINT · MORAL FORK</p>
+          <p class="eyebrow">SÉGUÉDINE CHECKPOINT · MORAL FORK · SOLIDARITY ${solidarity}/100</p>
           <h2>Samuel & Bamidele Held Back</h2>
           <p class="narrative-copy">
-            The soldiers have searched Samuel and Bamidele—penniless, they are pulled out of the line. If they cannot produce 5,000 CFA each (10,000 CFA total), their only shared phone will be seized or they will be left stranded in Séguédine. You have <strong>${remainingCfa.toLocaleString()} CFA</strong> left for the Libyan border ahead.
+            ${
+              this.state.checkpoint.stealthBypassed
+                ? 'From the shadows past the dune ridge, you look back: soldiers have pulled penniless Samuel and Bamidele out of the line. '
+                : 'The soldiers have searched Samuel and Bamidele—penniless, they are pulled out of the line. '
+            }If they cannot produce 5,000 CFA each (10,000 CFA total), their only shared phone will be seized or they will be left stranded in Séguédine. You have <strong>${remainingCfa.toLocaleString()} CFA</strong> left for the Libyan border ahead.
           </p>
+          ${resHtml}
           <div class="btn-row">
-            <button id="btn-bail-out" class="primary-btn" type="button" ${remainingCfa < 10000 ? 'disabled' : ''}>
-              PAY 10,000 CFA TO FREE SAMUEL & BAMIDELE
-            </button>
-            <button id="btn-stay-silent" class="secondary-btn" type="button">
-              KEEP YOUR HEAD DOWN & PROTECT YOUR REMAINING CASH
-            </button>
+            ${
+              res
+                ? `<button id="btn-finish-chapter" class="primary-btn" type="button">CONTINUE TOWARD MADAMA →</button>`
+                : `
+                  <button id="btn-bail-out" class="primary-btn" type="button" ${remainingCfa < 10000 ? 'disabled' : ''}>
+                    PAY 10,000 CFA TO FREE SAMUEL & BAMIDELE
+                  </button>
+                  <button id="btn-collective-stand" class="secondary-btn" type="button">
+                    STAND SHOULDER-TO-SHOULDER & REFUSE TO LEAVE THEM (NON-LETHAL RESISTANCE)
+                  </button>
+                  <button id="btn-stay-silent" class="ghost-btn" type="button">
+                    KEEP YOUR HEAD DOWN & PROTECT YOUR REMAINING CASH
+                  </button>
+                `
+            }
           </div>
         </section>
       `;
 
+      document.getElementById('btn-finish-chapter')?.addEventListener('click', () => {
+        this.setScene('debrief');
+      });
+
       document.getElementById('btn-bail-out')?.addEventListener('click', () => {
-        // Deduct 10,000 CFA
-        const res = resolveCheckpointSearch(this.state.concealment, {
+        const searchRes = resolveCheckpointSearch(this.state.concealment, {
           demandedCfa: 10000,
           payAmountCfa: 10000,
           sackPlacement: 'back',
           surrenderPostureUsed: true,
         });
-        this.state.concealment = res.next;
+        this.state.concealment = searchRes.next;
         this.state.checkpoint.bailedOutCompanions = true;
-        this.state.checkpoint.cashTakenCfa += res.cashTakenCfa;
+        this.state.checkpoint.cashTakenCfa += searchRes.cashTakenCfa;
         this.state.companions = applyCheckpointBailout(this.state.companions, true);
         this.audio.playCue('coin');
         addJournalEntry(this.state, {
@@ -801,6 +1218,41 @@ class Project47DaysApp {
           tag: 'solidarity',
         });
         this.setScene('debrief');
+      });
+
+      document.getElementById('btn-collective-stand')?.addEventListener('click', () => {
+        const result = resolveResistance({
+          action: 'collective_sitdown',
+          groupSolidarity: calculateGroupSolidarity(this.state.companions),
+          threatThreshold: 72,
+          playerStamina: this.state.physiology.stamina,
+          armedThreat: true,
+        });
+        this.checkpointResistanceResult = result;
+        this.state.physiology.injury = clamp(this.state.physiology.injury + result.injuryDelta, 0, 100);
+        this.state.physiology.stamina = clamp(this.state.physiology.stamina - result.staminaCost, 0, 100);
+        this.state.checkpoint.soldierEscalation = clamp(
+          this.state.checkpoint.soldierEscalation + result.escalationDelta,
+          0,
+          100
+        );
+        this.state.companions = applyResistanceToCompanions(this.state.companions, result.solidarityDelta);
+
+        const freed = result.outcome === 'dignity_victory' || result.outcome === 'deescalated';
+        this.state.checkpoint.bailedOutCompanions = freed;
+        this.state.companions = applyCheckpointBailout(this.state.companions, freed);
+        this.audio.playCue(freed ? 'breath' : 'alert');
+
+        addJournalEntry(this.state, {
+          location: 'Séguédine Checkpoint',
+          text: `Collective non-lethal stand (${result.outcome.replace('_', ' ')}): ${
+            freed
+              ? 'With trucks backing up behind us, the soldiers waved Samuel and Bamidele back onto the Tundra.'
+              : 'Armed soldiers retaliated before we could force a release; Samuel and Bamidele were pulled back.'
+          }`,
+          tag: freed ? 'solidarity' : 'warning',
+        });
+        this.renderCheckpoint();
       });
 
       document.getElementById('btn-stay-silent')?.addEventListener('click', () => {
@@ -824,6 +1276,8 @@ class Project47DaysApp {
       surrenderPostureUsed: this.chosenPosture,
     });
 
+    const spotlightPenalty = this.state.checkpoint.spotlightSpotted ? 25 : 0;
+
     this.state.concealment = res.next;
     this.state.checkpoint = {
       ...this.state.checkpoint,
@@ -833,7 +1287,7 @@ class Project47DaysApp {
       phoneSeized: res.phoneSeized,
       trackerSeized: res.trackerSeized,
       cashTakenCfa: res.cashTakenCfa,
-      soldierEscalation: res.escalation,
+      soldierEscalation: clamp(res.escalation + spotlightPenalty, 0, 100),
     };
 
     if (res.phoneSeized || res.trackerSeized) {
@@ -868,6 +1322,14 @@ class Project47DaysApp {
       )
       .join('');
 
+    const checkpointMethod = checkpoint.stealthBypassed
+      ? 'Stealth Bypassed Dunes'
+      : checkpoint.spotlightSpotted
+      ? 'Spotted in Searchlight'
+      : checkpoint.paidSelf
+      ? 'Negotiated & Bribed'
+      : 'Underpaid / Escalated';
+
     this.uiRoot.innerHTML = `
       <section class="stage-panel">
         <p class="eyebrow">CHAPTER 1 COMPLETE · APPROACHING MADAMA (NIGER–LIBYA FRONTIER)</p>
@@ -876,7 +1338,7 @@ class Project47DaysApp {
           ${
             this.state.fallenFromTruck
               ? 'Sleep overtook you atop the speeding truck. In the Sahara corridor, drivers rarely stop for passengers who fall.'
-              : 'You survived the Nigerien Sahara convoy and the Séguédine checkpoint. Ahead lies Madama—the 1931 French colonial fort ringed by landmines, where Tundras swap passengers into Hiluxes for the crossing into Haftar-controlled southern Libya.'
+              : 'You survived the Nigerien Sahara convoy, sandstorm squalls, and the Séguédine checkpoint. Ahead lies Madama—the 1931 French colonial fort ringed by landmines, where Tundras swap passengers into Hiluxes for the crossing into Haftar-controlled southern Libya.'
           }
         </p>
 
@@ -886,8 +1348,8 @@ class Project47DaysApp {
             <div class="value">${totals.cfa.toLocaleString()} CFA · ${totals.lyd} LYD</div>
           </div>
           <div class="debrief-card">
-            <div class="label">Electronics & Evidence</div>
-            <div class="value">${checkpoint.phoneSeized ? 'Phone Confiscated' : 'Phone Intact'}${
+            <div class="label">Electronics & Checkpoint</div>
+            <div class="value">${checkpointMethod} · ${checkpoint.phoneSeized ? 'Phone Lost' : 'Phone Intact'}${
       this.state.mode === 'journalist'
         ? checkpoint.trackerSeized
           ? ' · Tracker Lost'
@@ -896,8 +1358,8 @@ class Project47DaysApp {
     }</div>
           </div>
           <div class="debrief-card">
-            <div class="label">Physiology & Keg</div>
-            <div class="value">${Math.round(physiology.hydration)}% Hydrated · ${physiology.waterLiters.toFixed(1)}L Left</div>
+            <div class="label">Physiology & Stamina</div>
+            <div class="value">${Math.round(physiology.hydration)}% Hydrated · ${Math.round(physiology.stamina)}% Stamina · ${physiology.waterLiters.toFixed(1)}L</div>
           </div>
           <div class="debrief-card">
             <div class="label">Companions & Broker</div>
@@ -930,10 +1392,28 @@ class Project47DaysApp {
     // Scene-specific simulation ticks
     if (this.state.scene === 'convoy_night') {
       this.convoyElapsed += dt;
+      this.state.sandstormIntensity = computeSandstormIntensity('convoy_night', this.convoyElapsed);
+
+      const stormBanner = document.getElementById('sandstorm-warning');
+      if (this.state.sandstormIntensity > 0.35) {
+        stormBanner?.classList.remove('hidden');
+        if (!this.sandstormLogged) {
+          this.sandstormLogged = true;
+          addJournalEntry(this.state, {
+            location: 'Night Sahara Track',
+            text: 'A sudden Sahara sandstorm engulfed the convoy—visibility collapsed to ochre dust while the driver kept pushing past 150 km/h.',
+            tag: 'warning',
+          });
+        }
+      } else {
+        stormBanner?.classList.add('hidden');
+      }
+
       this.state.physiology = tickPhysiology(this.state.physiology, dt, {
         inShade: false,
         exertion: 0.15,
         nightConvoy: true,
+        sandstormIntensity: this.state.sandstormIntensity,
       });
 
       // Update convoy progress strip
@@ -988,14 +1468,68 @@ class Project47DaysApp {
       }
     } else if (this.state.scene === 'breakdown_midday') {
       this.breakdownElapsed += dt;
+      this.state.sandstormIntensity = computeSandstormIntensity(
+        'breakdown_midday',
+        this.breakdownElapsed
+      );
+
+      const stormBanner = document.getElementById('sandstorm-warning');
+      if (this.state.sandstormIntensity > 0.35) {
+        stormBanner?.classList.remove('hidden');
+      } else {
+        stormBanner?.classList.add('hidden');
+      }
+
       this.state.physiology = tickPhysiology(this.state.physiology, dt, {
         inShade: false,
         exertion: 0.05,
         nightConvoy: false,
+        sandstormIntensity: this.state.sandstormIntensity,
       });
       const fillEl = document.getElementById('breakdown-fill');
       if (fillEl) {
         fillEl.style.width = `${Math.min(100, (this.breakdownElapsed / this.breakdownDuration) * 100).toFixed(1)}%`;
+      }
+    } else if (this.state.scene === 'checkpoint_seguedine') {
+      this.checkpointElapsed += dt;
+      if (this.checkpointStep === 'explore') {
+        const moveX = (this.moveInput.right ? 1 : 0) - (this.moveInput.left ? 1 : 0);
+        const moveZ = (this.moveInput.down ? 1 : 0) - (this.moveInput.up ? 1 : 0);
+
+        const stepped = stepCheckpointStealth(
+          this.checkpointSpatial,
+          {
+            moveX,
+            moveZ,
+            crouching: this.isCrouching,
+            sprinting: this.moveInput.sprint,
+          },
+          dt,
+          this.checkpointElapsed,
+          this.state.physiology.stamina
+        );
+        this.checkpointSpatial = stepped.next;
+
+        this.state.physiology = tickPhysiology(this.state.physiology, dt, {
+          inShade: true,
+          exertion: stepped.exertion,
+          nightConvoy: false,
+        });
+
+        this.updateStealthHUD();
+
+        if (this.checkpointSpatial.caughtBySpotlight) {
+          this.state.checkpoint.spotlightSpotted = true;
+          this.moveInput = { up: false, down: false, left: false, right: false, sprint: false };
+          this.audio.playCue('alert');
+          addJournalEntry(this.state, {
+            location: 'Séguédine Checkpoint',
+            text: 'Pinned in the sweeping watchtower searchlight while crossing the perimeter—soldiers rushed forward with rifles raised.',
+            tag: 'warning',
+          });
+          this.checkpointStep = 'bribe';
+          this.renderCheckpoint();
+        }
       }
     }
 
@@ -1003,12 +1537,14 @@ class Project47DaysApp {
     const speedFactor = this.state.scene === 'convoy_night' ? 1.0 : this.state.scene === 'quicksand' ? 0.15 : 0;
     const stressLevel = Math.max(
       this.state.physiology.thermalStress / 100,
-      (100 - this.state.physiology.wakefulness) / 100
+      (100 - this.state.physiology.wakefulness) / 100,
+      this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.detection / 100 : 0
     );
     this.audio.updateAmbience({
       windLevel: this.state.scene === 'convoy_night' ? 0.95 : this.state.scene === 'breakdown_midday' ? 0.4 : 0.25,
       engineSpeed: speedFactor,
       stressLevel,
+      sandstormIntensity: this.state.sandstormIntensity,
     });
     this.updateSensoryOverlays();
 
@@ -1019,8 +1555,17 @@ class Project47DaysApp {
       speedFactor,
       wakefulness: this.state.physiology.wakefulness,
       thermalStress: this.state.physiology.thermalStress,
+      sandstormIntensity: this.state.sandstormIntensity,
       thornProgress: this.thornActive ? this.thornProgress : null,
       searchlightSweep: this.state.scene === 'checkpoint_seguedine',
+      searchlightX:
+        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.searchlightX : undefined,
+      playerX:
+        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.playerX : undefined,
+      playerZ:
+        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.playerZ : undefined,
+      crouching:
+        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.crouching : false,
     });
 
     requestAnimationFrame(this.loop);
