@@ -1,8 +1,8 @@
 # Project "47 Days" — Technical Architecture Specification
 
-> **Version:** 1.0 (Production Lock)  
-> **Track A (Current Vertical Slice):** TypeScript 5.6 + Three.js 0.170 + Vite 6 + Vitest 2.1  
-> **Track B (Months 2–6 AA Port):** Godot 4 (C# / GDScript) or Unreal Engine 5-Lite  
+> **Version:** 2.0 (GTA 6 Fidelity Target — UE 5.4+ Lock)  
+> **Track A (Live Playable Prototype):** TypeScript 5.6 + Three.js 0.170 + Vite 6 + Vitest 5.1 & Native Godot 4.3+  
+> **Track B (Target Photorealistic Production):** Unreal Engine 5.4+ (Lumen Hardware GI, Nanite, VSM, TSR/DLSS, MetaHuman, Chaos Cloth, Motion Matching, Gaea/Megascans/PCG, FFT Ocean, MassEntity)  
 > **Core Architectural Rule:** Strict separation between the **deterministic, engine-agnostic simulation core (`src/sim/`)** and the **3D/audio/UI presentation layer**.
 
 ---
@@ -35,10 +35,10 @@ flowchart LR
         A3["HUD-Less DOM/CSS Shell\n(main.ts + main.css)"]
     end
 
-    subgraph TrackB["Track B: AA Pitch Build (Months 2–6)"]
-        B1["Godot 4 Forward+ / UE5-Lite\n(Stylized PBR + Post-FX Shaders)"]
-        B2["FMOD / Wwise Spatial Audio\n(RTPCs + Multilingual VO)"]
-        B3["Diegetic 3D Hands & World UI"]
+    subgraph TrackB["Track B: UE 5.4+ GTA 6 Fidelity Target"]
+        B1["Lumen Hardware GI + Nanite + VSM + TSR/DLSS\n(DefaultEngine.ini + Project47VisualFidelity)"]
+        B2["MetaHuman + Dynamic Sweat/Dust/Wetness\nChaos Cloth + Motion Matching"]
+        B3["Gaea Nanite Dunes + Megascans PCG\nVolumetric Fog + FFT Ocean + MassEntity Crowds"]
     end
 
     Data --> SimCore
@@ -59,13 +59,14 @@ flowchart LR
 | **Procedural Audio** | `src/audio/soundscape.ts` | `SoundscapeEngine` synthesizes wind, engine rumble, tinnitus, and one-shot tactile cues via Web Audio API. | Read-only consumer of normalized RTPCs (`windLevel`, `engineSpeed`, `stressLevel`). |
 | **Runtime Shell** | `src/main.ts` | `requestAnimationFrame` loop, input bindings (`WASD`/Arrows/`Space`/`Tab`), HUD-less diegetic overlays, and Physical Check drawer. | Thin glue layer; no simulation math. |
 
-### 1.2 Track B: Godot 4 / UE5-Lite AA Porting Strategy
+### 1.2 Track B: Unreal Engine 5.4+ ("GTA 6 Fidelity Target") & Godot 4 Porting Strategy
 
-1. **Direct SimCore Port (Weeks 5–6):** Because every file in `src/sim/` is a pure TypeScript module with flat interfaces and zero browser dependencies, it maps **1:1** to:
-   - **Godot 4 (Recommended for 1–4 devs):** C# `SimCore` class library (`SimCore.dll`) loaded by GDScript/C# scene controllers, keeping NUnit/xUnit parity with `tests/sim.test.ts` (≥90% coverage gate).
-   - **UE5-Lite (Alternative):** `UGameInstanceSubsystem` (`UMigSimSubsystem`) backed by `USTRUCT` mirrors of `src/sim/types.ts` and `UDataTable` JSON imports.
-2. **Hub-and-Corridor Level Streaming:** Instead of an unbuildable 2,500 km open world, Track B streams **5–6 compact hub scenes** (Kano, Agadez, Madama, Al Gatrun, Sabha, Ghut Shaal) and **5 authored corridor scenes** (Bush Bikes, Tundra Convoy, 20 km Trek, Tripoli Disguise Truck, Mediterranean Boat) using additive scene loading triggered by hub departure flags (*"Motor don come!"*).
-3. **Rule-Modifier Dual Protagonist:** `ProtagonistMode = 'migrant' | 'journalist'` remains a pure config modifier injected at campaign boot—swapping starting inventory (`gpsTracker` vs. Pusher debt ledger), documentary journal prompts, and Act IV extraction branches without duplicating level geometry.
+1. **Direct SimCore & Rendering Bridge (`exports/ue5/`):**
+   - `exports/ue5/Project47DaysTypes.h` mirrors `src/sim/types.ts` as UE5 `USTRUCT` / `UENUM` contracts and adds visual fidelity descriptors (`FCharacterWeatheringParams`, `EMotionMatchingLocomotionTag`, `FBiomeAtmosphereProfile`, `FPCGScatteringProfile`, `FFFTOceanState`, `FMassEntityCrowdBudget`).
+   - `exports/ue5/Project47VisualFidelity.h/.cpp` provides `UProject47VisualFidelitySubsystem` to drive `MPC_CharacterWeathering` (`SweatRoughness`, `SaharaDustZMask`, `SeaWetness`, `ClothWindAlpha`), UE5 Motion Matching tags, Sky Atmosphere Mie scattering, Volumetric Fog extinction, and FFT Ocean buoyancy directly from `FPhysiologyState` and biome state.
+   - `exports/ue5/Config/DefaultEngine.ini` enables Lumen Hardware GI, Nanite + Nanite Landscape Displacement, Virtual Shadow Maps, TSR/DLSS, and Volumetric Fog out of the box.
+2. **Scoped Open-Zone Hubs & MassEntity Guardrail:** Rather than an unoptimized infinite open world, Track B streams **5–6 compact open-zone hubs** (Kano, Agadez, Madama, Al Gatrun, Sabha, Ghut Shaal) and **5 authored traversal corridors** with strict LOD budgets and **MassEntity** background crowds.
+3. **Live Playable Parity (Track A & Godot 4):** Both `src/renderer/saharaScene.ts` (Three.js) and `godot/scripts/world/sahara_world.gd` (Godot 4) implement real-time procedural approximations of the protagonist character rig (with dynamic sweat/dust/wetness PBR materials and cloth wind sway), sculpted dune terrain with tire ruts and roadside debris scatter, procedural Mie-scattering sky domes, and animated Mediterranean ocean swells.
 
 ### 1.3 Canonical JSON DataTable Schemas
 

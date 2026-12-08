@@ -8,7 +8,7 @@
 
 | Dimension | Locked Decision | Architectural Implication |
 | :--- | :--- | :--- |
-| **1. Production Reality & Engine** | **Stylized / AA Indie Vertical Slice** (Solo or 2–4 person team, 3–6 months). Prove the core loop via the playable WebGL/TypeScript prototype, then package a pitch-ready vertical slice (Godot 4 or UE5-lite) for funding/grants before scaling to photorealistic AAA. | Zero premature AAA asset bloat. Strict separation between the **engine-agnostic simulation core** (`src/sim/`, JSON data tables) and the **3D presentation layer**. Stylized realism (strong desert silhouettes, baked/dynamic warm ochre lighting, high-craft audio) beats uncanny-valley photorealism on a 1–4 person budget. |
+| **1. Production Reality & Engine** | **Unreal Engine 5.4+ Photorealistic Target ("GTA 6 Fidelity Target")** built on top of a deterministic, engine-agnostic simulation core (`src/sim/`, JSON DataTables) validated in Three.js & Godot 4. Scoped open-zone hubs instead of an unoptimized infinite open world. | Full UE5.4+ high-craft rendering stack: **Lumen Hardware GI**, **Nanite Virtualized Geometry**, **Virtual Shadow Maps (VSM)**, **TSR/DLSS** upscaling, **MetaHuman** + dynamic Sweat/Dust/Wetness Master Material, **Chaos Cloth**, **Motion Matching**, **Gaea + Nanite Terrain**, **Megascans + PCG**, **Volumetric Fog + Mie Sky Atmosphere**, **FFT Ocean (SSS + Buoyancy)**, and **MassEntity** crowd guardrails. |
 | **2. Combat vs. Vulnerability** | **Improvised Non-Lethal Self-Defense Only.** Unarmed migrant protagonist; zero gunplay. Rare, desperate physical pushback (e.g., Samuel refusing a slap in Mite, grabbing a stick on the Braq farm, breaking free from a *tranke* grab) carries severe retaliation risk. | Implement a **Resistance & Retaliation Threshold** state machine instead of a combat/weapon system. Pushback succeeds only when **Group Solidarity ≥ Threat Threshold**; solo defiance against armed traffickers or militias escalates to beating, confiscation, or lethal consequences. |
 | **3. Perspective & Protagonist** | **Dual-Mode Protagonist:** (1) **Genuine Migrant** as the primary campaign (real *Pusher* debt or family life savings, no emergency exit), plus (2) **Undercover Journalist Documentary Mode** (adds hidden satellite GPS tracker, covert photo/audio evidence capture, and "don't blow cover" stakes). **Camera:** First-Person in vehicles/treks/sea; Over-the-Shoulder (OTS) / spatial framing in hubs. | Shared world & hub graph; protagonist mode acts as a **ruleset modifier** (`ProtagonistMode = 'migrant' | 'journalist'`) injecting mode-specific items (GPS tracker, debt ledger), journal framing, and endings (no exit vs. Cairo witness extraction). |
 | **4. Ethical Guardrails & Rating** | **Documentary Restraint (PEGI 16 / ESRB M).** Visceral depiction of heat, dehydration, exhaustion, and extortion; **strictly off-screen** handling of sexual violence, underage trafficking, and torture (conveyed solely through restrained testimony, audio distance, and aftermath). | Mandatory pre-game content advisory, granular sensory/trigger toggles (e.g., tinnitus/vignette intensity, testimony skip), zero exploitative camera angles, anonymized character composites, and prominent FIJ / African journalistic attribution. |
@@ -46,13 +46,35 @@ flowchart LR
 
 ---
 
-## 3. Engine Migration & Production Path (3–6 Months)
+## 2.5 Visual & Rendering Spec ("GTA 6 Fidelity Target")
+
+To achieve grounded, cinematic photorealism across both the playing character and Saharan/Libyan/Mediterranean environments without violating scope guardrails, production targets **Unreal Engine 5.4+** (`exports/ue5/`), with live visual parity approximations in the playable Three.js (`src/renderer/saharaScene.ts`) and Godot 4 (`godot/scripts/world/sahara_world.gd`) builds:
+
+- **Target Engine & Core Lighting:** Unreal Engine 5.4+ with **Lumen Hardware Ray-Traced GI**, **Nanite Virtualized Geometry** (including Nanite Tessellated/Displaced Landscape), **Virtual Shadow Maps (VSM)**, and **TSR / DLSS** temporal upscaling (`exports/ue5/Config/DefaultEngine.ini`).
+- **Character Pipeline:**
+  - **MetaHuman** base customized for West/North African regional authenticity (skin tone melanin accuracy, hair/groom, authentic regional garments and headwraps).
+  - **Dynamic Master Material (`M_Protagonist_Master` + `MPC_CharacterWeathering`)** driven directly by `FPhysiologyState` and biome telemetry:
+    - **Sweat (Roughness & Specular):** Thermal stress modulates skin roughness (`0.58 → 0.16`) and subtle micro-normal sheen.
+    - **Sahara Dust (World-Aligned Z-Mask):** Sandstorm exposure and desert travel accumulate warm ochre dust on upward-facing surfaces (shoulders, headwrap folds, boots, cuffs) via world-aligned Z-normal masking.
+    - **Sea Wetness:** Coastal/Mediterranean wave spray darkens cloth albedo (`×0.52`), drops roughness (`0.12`), and drives water-droplet normal detail.
+  - **Chaos Cloth:** Real-time cloth simulation on headwrap/shemagh tails, loose tunic hems, and cargo tarps reacting to truck slipstream (`160 km/h`) and Saharan gust vectors.
+  - **UE5 Motion Matching:** Grounded, weighted locomotion database (`Idle_Exhausted`, `Walk_Weighted`, `Crouch_Stealth`, `Sprint_Desperate`, `Prone_Dune`, `Braced_Vehicle`) driven by stamina, encumbrance (`12.5 kg` garri sack), and stealth posture.
+- **Environment Pipeline:**
+  - **Terrain:** **Gaea** erosion heightmaps feeding **Nanite Displaced Terrain** for wind-carved Sahara dunes, wadis, and recessed dual tire ruts.
+  - **Set Dressing:** **Quixel Megascans** photogrammetry assets scattered via **UE5 PCG (Procedural Content Generation)** graphs for roadside debris, tire ruts, acacia scrub, fuel drums, concrete rubble, and Libyan urban clutter.
+  - **Atmosphere:** **Volumetric Fog** + **Sky Atmosphere Mie Scattering** for 49°C heat haze, choking ochre sandstorms, and crisp Saharan night starfields.
+  - **Mediterranean Ocean:** **FFT Ocean** shader with deep teal **Subsurface Scattering (SSS)** on wave crests, foam streaks, and real-time **Buoyancy** physics driving dinghy pitch/roll in Chapter 3.
+- **Optimization Guardrail:** Enforce strict **LODs** on non-Nanite skeletal/foliage meshes, **MassEntity** (ECS) for background hub crowds (motor parks, markets, checkpoints), and **scoped open-zone hubs** (5–6 compact streaming hubs + 5 authored traversal corridors) rather than an unoptimized infinite open world.
+
+---
+
+## 3. Engine Migration & Production Path
 
 | Stage | Timeline | Engine / Stack | Goal |
 | :--- | :--- | :--- | :--- |
-| **Stage A (Current)** | Weeks 1–4 | **TypeScript + Three.js + Vite + Vitest** | Validate all core mechanics in browser (*Chapter 1: Agadez → Séguédine* complete; add *Chapter 2: Al Gatrun → Sabha Night Trek* + *Resistance/Retaliation* system). |
-| **Stage B (Pitch Slice)** | Months 2–4 | **Godot 4 (C# / GDScript) or UE5-Lite** | Port deterministic simulation logic & JSON data tables; upgrade to stylized AA 3D art, motion-captured/hand-keyed first-person hands, spatial voice acting (Nigerian Pidgin, Yoruba, Hausa, French, Arabic), and full Chapter 1–2 vertical slice. |
-| **Stage C (Funding / Grant)** | Months 5–6 | **Playable Pitch Build + Documentary Deck** | Package playable 25-minute vertical slice + FIJ investigative partnership deck for indie publishers, film/game impact funds, and international grants. |
+| **Stage A (Live Playable)** | Current | **TypeScript + Three.js + Godot 4.3+** | Full playable Chapters 1–3 with deterministic `SimCore`, articulated protagonist + dynamic Sweat/Dust/Wetness PBR shaders, sculpted dune/tire-rut terrain, procedural Mie sky dome, roadside PCG-style scatter, and animated Mediterranean swells. |
+| **Stage B (UE5.4+ Vertical Slice)** | Months 2–4 | **Unreal Engine 5.4+ (Lumen, Nanite, VSM, TSR/DLSS)** | Import `exports/ue5/` (`Project47DaysTypes.h`, `Project47VisualFidelity.h/.cpp`, `Config/DefaultEngine.ini`) and `exports/datatables/locations.json`; assemble MetaHuman protagonist + Chaos Cloth + Motion Matching + Gaea/Megascans/PCG hubs + FFT Ocean. |
+| **Stage C (Production / Grant)** | Months 5–6 | **Playable UE5.4+ Pitch Build + Documentary Deck** | Package high-fidelity vertical slice + FIJ investigative partnership deck for AAA/AA publishers, film/game impact funds, and international grants. |
 
 ---
 
