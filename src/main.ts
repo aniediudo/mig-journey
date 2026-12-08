@@ -401,6 +401,15 @@ class Project47DaysApp {
       debrief_ch2: 'CHAPTER 2 FIELD REPORT · TRIPOLI APPROACH',
     };
     this.hudPlace.textContent = placeMap[this.state.scene];
+    const isCh2 =
+      this.state.scene === 'al_gatrun_park' ||
+      this.state.scene === 'konza_trek' ||
+      this.state.scene === 'bags_no_triage' ||
+      this.state.scene === 'sabha_lodge' ||
+      this.state.scene === 'debrief_ch2';
+    document.title = isCh2
+      ? '47 DAYS — Chapter 2: Al Gatrun to Sabha'
+      : '47 DAYS — Chapter 1: Agadez to Séguédine';
   }
 
   private updateSensoryOverlays(): void {
@@ -1617,9 +1626,10 @@ class Project47DaysApp {
       this.audio.playCue(res.spotted ? 'alert' : 'dig');
 
       if (this.state.chapter2.trekDistanceKm >= 20) {
+        const sweeps = this.state.chapter2.headlightSweepsDodged;
         addJournalEntry(this.state, {
           location: 'Al Gatrun → Sabha Desert',
-          text: `Completed the 20 km night desert evasion trek (${this.state.chapter2.headlightSweepsDodged} headlight sweeps evaded). ${
+          text: `Completed the 20 km night desert evasion trek (${sweeps} headlight ${sweeps === 1 ? 'sweep' : 'sweeps'} evaded). ${
             this.state.chapter2.aminuHelped
               ? 'Aminu from Yobe State carried my garri sack and absorbed the commander’s blows without complaint.'
               : 'Barely made the rendezvous alone.'
@@ -1704,11 +1714,11 @@ class Project47DaysApp {
       this.state.chapter2.boardedSabhaCar = true;
       const savedLabels = this.state.chapter2.triageItems
         .filter((i) => i.grabbed)
-        .map((i) => i.id)
+        .map((i) => i.label.split(' (')[0])
         .join(', ');
       addJournalEntry(this.state, {
         location: 'Sabha Highway Handoff',
-        text: `Forced to abandon my bags under "Bags, no!" — salvaged [${savedLabels || 'nothing'}] in the 30-second scramble before jumping into the moving saloon car.`,
+        text: `Forced to abandon my bags under "Bags, no!" — salvaged ${savedLabels || 'nothing'} in the 30-second scramble before jumping into the moving saloon car.`,
         tag: 'choice',
       });
       this.setScene('sabha_lodge');
