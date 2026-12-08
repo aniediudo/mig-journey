@@ -8,6 +8,9 @@ export interface SaharaMaterialSet {
   kaouarSandstone: THREE.MeshStandardMaterial;
   palmBark: THREE.MeshStandardMaterial;
   sandbagCanvas: THREE.MeshStandardMaterial;
+  concreteBlock: THREE.MeshStandardMaterial;
+  colonialStone: THREE.MeshStandardMaterial;
+  medSeaWater: THREE.MeshStandardMaterial;
 }
 
 function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -159,6 +162,26 @@ function buildKaouarSandstoneTexture(): THREE.CanvasTexture {
   return toTiledTexture(canvas, 3, 2, true);
 }
 
+function buildLibyanConcreteTexture(): THREE.CanvasTexture {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = '#b4aa9a';
+  ctx.fillRect(0, 0, 256, 256);
+  // Sand-blasted concrete block grid & weathered stucco patches
+  ctx.strokeStyle = 'rgba(72,64,54,0.22)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < 256; y += 32) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 600; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(92,82,70,0.18)' : 'rgba(225,214,196,0.22)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 16, 4 + Math.random() * 12);
+  }
+  return toTiledTexture(canvas, 2, 2, true);
+}
+
 export function createSaharaMaterialSet(): SaharaMaterialSet {
   const sand = buildErgSandTextures();
   const adobe = buildBancoAdobeTextures();
@@ -200,6 +223,22 @@ export function createSaharaMaterialSet(): SaharaMaterialSet {
     sandbagCanvas: new THREE.MeshStandardMaterial({
       color: 0xa18b6a,
       roughness: 0.95,
+    }),
+    concreteBlock: new THREE.MeshStandardMaterial({
+      map: buildLibyanConcreteTexture(),
+      roughness: 0.9,
+      metalness: 0.04,
+    }),
+    colonialStone: new THREE.MeshStandardMaterial({
+      color: 0x9c886d,
+      bumpMap: adobe.bump,
+      bumpScale: 0.22,
+      roughness: 0.92,
+    }),
+    medSeaWater: new THREE.MeshStandardMaterial({
+      color: 0x103c5c,
+      roughness: 0.22,
+      metalness: 0.35,
     }),
   };
 }

@@ -156,6 +156,10 @@ export class GTAWorldEngine {
     this.buildAgadezHub();
     this.buildSaharaCorridor();
     this.buildCheckpointZone();
+    this.buildMadamaZone();
+    this.buildAlGatrunZone();
+    this.buildSabhaZone();
+    this.buildTripoliCoastZone();
 
     this.truckGroup = this.buildDrivableTundra();
     this.truckGroup.position.set(this.truckX, 0, this.truckZ);
@@ -205,37 +209,39 @@ export class GTAWorldEngine {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(220, 24, 16),
+      new THREE.SphereGeometry(380, 24, 16),
       new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
     );
-    dome.position.set(0, -10, -25);
+    dome.position.set(0, -10, -125);
     this.scene.add(dome);
   }
 
   private buildTerrain(): void {
-    const geo = new THREE.PlaneGeometry(200, 240, 56, 72);
+    const geo = new THREE.PlaneGeometry(220, 420, 60, 96);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const roadFlat = Math.min(1, Math.max(0, (Math.abs(x) - 8) / 14));
+      const roadFlat = Math.min(1, Math.max(0, (Math.abs(x) - 9) / 14));
+      // Flatten northern shoreline near Mediterranean Sea
+      const beachFlat = z < -145 ? Math.max(0, 1 - (-145 - z) / 25) : 1;
       const dune =
         Math.sin(x * 0.08) * Math.cos(z * 0.065) * 1.9 +
         Math.sin(x * 0.21 + z * 0.14) * 0.42;
-      pos.setY(i, dune * roadFlat);
+      pos.setY(i, dune * roadFlat * beachFlat);
     }
     geo.computeVertexNormals();
 
     const ground = new THREE.Mesh(geo, this.mats.ergSand);
-    ground.position.set(0, 0, -25);
+    ground.position.set(0, 0, -125);
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    // Packed laterite Route Nationale 21 (RN21) caravan track with dual tyre ruts
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 175), this.mats.dirtTrack);
+    // Packed laterite Route Nationale 21 (RN21) -> Fezzan Highway running North-South
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 325), this.mats.dirtTrack);
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0.04, -22);
+    road.position.set(0, 0.04, -112);
     road.receiveShadow = true;
     this.scene.add(road);
   }
@@ -486,6 +492,178 @@ export class GTAWorldEngine {
     this.scene.add(stashRing);
   }
 
+  private buildMadamaZone(): void {
+    // Madama, Niger-Libya Frontier (21°56'58"N 13°39'05"E, 540m): 1931 French Colonial Fort + Airfield Strip
+    const fortGroup = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(16, 4.8, 14), this.mats.colonialStone);
+    wall.position.set(0, 2.4, 0);
+    fortGroup.add(wall);
+    // 4 corner colonial watch bastions
+    for (const [bx, bz] of [[-7.6, -6.6], [7.6, -6.6], [-7.6, 6.6], [7.6, 6.6]]) {
+      const bastion = new THREE.Mesh(new THREE.BoxGeometry(2.6, 6.4, 2.6), this.mats.colonialStone);
+      bastion.position.set(bx, 3.2, bz);
+      fortGroup.add(bastion);
+    }
+    fortGroup.position.set(-19, 0, -126);
+    this.scene.add(fortGroup);
+    this.obstacles.push({ x: -19, z: -126, r: 9.5 });
+
+    // Barbed-wire & landmine warning perimeter posts around the 1931 fort
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x5c2319 });
+    for (let i = -2; i <= 2; i++) {
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.1, 0.14), postMat);
+      sign.position.set(-9.5, 0.55, -126 + i * 4.2);
+      this.scene.add(sign);
+    }
+
+    // Madama Airfield dirt runway strip on east flank
+    const runway = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.5, 36),
+      new THREE.MeshStandardMaterial({ color: 0x5d4b3a, roughness: 0.96 })
+    );
+    runway.rotation.x = -Math.PI / 2;
+    runway.position.set(18, 0.05, -126);
+    this.scene.add(runway);
+
+    // Hadiri's wooden eatery & Annabel/Anita's improvised duvet-and-stick enclosure
+    this.addBancoCompound(11.5, -118, 5.2, 2.6, 4.5, { zincRoof: true, awningColor: 0x6b4f35 });
+    const hut = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 3.8), this.mats.sandbagCanvas);
+    hut.position.set(11.5, 1.05, -128);
+    this.scene.add(hut);
+    this.obstacles.push({ x: 11.5, z: -128, r: 2.3 });
+
+    // Parked white Libyan Hilux awaiting Tundra-to-Hilux passenger swap
+    const hilux = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 1.45, 4.8),
+      new THREE.MeshStandardMaterial({ color: 0xd9d4ca, roughness: 0.55 })
+    );
+    hilux.position.set(-7.5, 0.75, -118);
+    this.scene.add(hilux);
+    this.obstacles.push({ x: -7.5, z: -118, r: 2.4 });
+  }
+
+  private buildAlGatrunZone(): void {
+    // Al Gatrun, Murzuq District, Libya (24°55'44"N 14°34'33"E, 440m): Sun Park, 2 sparse shrubs, abandoned Peugeot, heavy truck
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0x454f2d, roughness: 0.94 });
+    for (const [sx, sz] of [[-7.5, -170], [8.5, -173]]) {
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 1), shrubMat);
+      shrub.scale.set(1.4, 0.9, 1.3);
+      shrub.position.set(sx, 0.95, sz);
+      this.scene.add(shrub);
+    }
+
+    // Abandoned Peugeot shell & heavy-duty shade truck in Al Gatrun Park
+    const peugeot = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 1.15, 4.1),
+      new THREE.MeshStandardMaterial({ color: 0x66737d, roughness: 0.85 })
+    );
+    peugeot.position.set(-9.5, 0.58, -177);
+    peugeot.rotation.y = 0.25;
+    this.scene.add(peugeot);
+    this.obstacles.push({ x: -9.5, z: -177, r: 2.2 });
+
+    const heavyTruck = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 3.1, 8.5),
+      new THREE.MeshStandardMaterial({ color: 0x805a3b, roughness: 0.88 })
+    );
+    heavyTruck.position.set(11.5, 1.55, -178);
+    this.scene.add(heavyTruck);
+    this.obstacles.push({ x: 11.5, z: -178, r: 4.0 });
+
+    // Al Gatrun Park Restaurant (concrete block) where fake-taxi tranke strangers wait
+    const rest = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.2, 6.5), this.mats.concreteBlock);
+    rest.position.set(-14, 1.6, -168);
+    this.scene.add(rest);
+    this.obstacles.push({ x: -14, z: -168, r: 4.5 });
+
+    const lamp = new THREE.PointLight(0xffb566, 5.5, 18);
+    lamp.position.set(-8.5, 2.8, -168);
+    this.scene.add(lamp);
+  }
+
+  private buildSabhaZone(): void {
+    // Sabha, Fezzan Capital, Libya (27°02'20"N 14°25'35"E, 420m): Hilltop Fort Elena (Fortezza Margherita) & Concrete Compounds
+    const hill = new THREE.Mesh(new THREE.CylinderGeometry(14, 22, 7, 10), this.mats.kaouarSandstone);
+    hill.position.set(28, 3.5, -224);
+    this.scene.add(hill);
+
+    const fortElena = new THREE.Mesh(new THREE.BoxGeometry(14, 5.5, 12), this.mats.colonialStone);
+    fortElena.position.set(28, 9.5, -224);
+    this.scene.add(fortElena);
+    for (const [tx, tz] of [[22, -219], [34, -219], [22, -229], [34, -229]]) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 7.5, 8), this.mats.colonialStone);
+      tower.position.set(tx, 10.5, tz);
+      this.scene.add(tower);
+    }
+
+    // Umar's Lodge & Mashia Shabia concrete compounds flanking Sabha road
+    for (const [cx, cz, cw, ch, cd] of [
+      [-13, -218, 9.5, 4.2, 8.5],
+      [-14, -231, 8.0, 3.8, 7.5],
+      [13, -216, 8.5, 4.6, 7.5],
+      [13.5, -230, 7.5, 3.6, 7.0],
+    ]) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), this.mats.concreteBlock);
+      block.position.set(cx, ch / 2, cz);
+      block.castShadow = true;
+      block.receiveShadow = true;
+      this.scene.add(block);
+      this.obstacles.push({ x: cx, z: cz, r: Math.max(cw, cd) * 0.52 });
+    }
+
+    const sabhaLamp = new THREE.PointLight(0xffcb80, 6.0, 20);
+    sabhaLamp.position.set(-7.5, 3.4, -218);
+    this.scene.add(sabhaLamp);
+  }
+
+  private buildTripoliCoastZone(): void {
+    // Ghut Shaal / Janzur, Tripoli, Libya (32°49'02"N 13°00'40"E, 19m): Mechanic Workshop & Mediterranean Shoreline
+    const workshop = new THREE.Mesh(new THREE.BoxGeometry(12, 4.6, 9), this.mats.concreteBlock);
+    workshop.position.set(-14, 2.3, -264);
+    this.scene.add(workshop);
+    const wsRoof = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.25, 9.4), this.mats.corrugatedZinc);
+    wsRoof.position.set(-14, 4.7, -264);
+    this.scene.add(wsRoof);
+    this.obstacles.push({ x: -14, z: -264, r: 6.2 });
+
+    // Coastal Tripoli apartment blocks on east flank
+    const apt = new THREE.Mesh(new THREE.BoxGeometry(10, 7.5, 8.5), this.mats.concreteBlock);
+    apt.position.set(15, 3.75, -262);
+    this.scene.add(apt);
+    this.obstacles.push({ x: 15, z: -262, r: 5.5 });
+
+    // Coastal palms & streetlamps
+    this.buildDatePalm(9, -271, 6.8);
+    this.buildDatePalm(-9, -271, 6.4);
+    const coastLamp = new THREE.PointLight(0xffe1a8, 6.5, 22);
+    coastLamp.position.set(0, 4.8, -272);
+    this.scene.add(coastLamp);
+
+    // Mediterranean Sea extending north past z = -282
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(240, 140), this.mats.medSeaWater);
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(0, 0.12, -352);
+    this.scene.add(sea);
+
+    // Overcrowded migrant launch dinghy at the water's edge (0, -280)
+    const dinghy = new THREE.Mesh(
+      new THREE.TorusGeometry(1.9, 0.42, 10, 24),
+      new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.75 })
+    );
+    dinghy.rotation.x = Math.PI / 2;
+    dinghy.scale.set(0.75, 1.35, 1.0);
+    dinghy.position.set(0, 0.35, -280);
+    this.scene.add(dinghy);
+
+    const launchRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 2.75, 28),
+      new THREE.MeshBasicMaterial({ color: 0x5ca4c7, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    launchRing.rotation.x = -Math.PI / 2;
+    launchRing.position.set(0, 0.16, -280);
+    this.scene.add(launchRing);
+  }
+
   private buildDrivableTundra(): THREE.Group {
     const group = new THREE.Group();
     const chassisMat = new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.55, metalness: 0.4 });
@@ -731,6 +909,59 @@ export class GTAWorldEngine {
         hasRifle: true,
         patrolEnd: new THREE.Vector2(-4.0, -70),
       },
+      {
+        id: 'anita_madama',
+        name: 'Anita (Madama Survivor)',
+        role: 'companion',
+        x: 7.5,
+        z: -124,
+        shirt: 0x693a4d,
+        pants: 0x292226,
+        headgear: 0x2c2429,
+        prompt: '[E] Talk to Anita (Madama Frontier Intel)',
+      },
+      {
+        id: 'tranke_stranger',
+        name: 'Unverified Taxi Stranger',
+        role: 'broker',
+        x: -7.5,
+        z: -168,
+        shirt: 0x3f434a,
+        pants: 0x22252a,
+        prompt: '[E] Speak to Park "Taxi" Offerer (No Photo Check)',
+      },
+      {
+        id: 'prince_sabha',
+        name: 'Prince & Eric (Sabha Veterans)',
+        role: 'companion',
+        x: -6.5,
+        z: -217,
+        shirt: 0x4b5c49,
+        pants: 0x262626,
+        prompt: '[E] Talk to Prince & Eric (Sabha Lodge)',
+      },
+      {
+        id: 'umar_sabha',
+        name: 'Umar (Retired Soldier / Lodge Owner)',
+        role: 'broker',
+        x: -7.2,
+        z: -222,
+        shirt: 0xddd4c5,
+        pants: 0x453c31,
+        headgear: 0xdfd8cc,
+        prompt: '[E] Negotiate with Umar (2,340 LYD Tripoli Transfer)',
+      },
+      {
+        id: 'workshop_boss',
+        name: 'Ghut Shaal Workshop Captor',
+        role: 'broker',
+        x: -6.8,
+        z: -264,
+        shirt: 0xf4f1eb,
+        pants: 0xebe6dd,
+        headgear: 0xf4f1eb,
+        prompt: '[E] Pay 1,350 LYD Workshop Exit Fee (Ghut Shaal)',
+      },
     ];
 
     for (const d of defs) {
@@ -766,17 +997,43 @@ export class GTAWorldEngine {
   }
 
   private buildDustParticles(): THREE.Points {
-    const count = 650;
+    const count = 850;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (Math.random() - 0.5) * 90;
       positions[i * 3 + 1] = Math.random() * 8 + 0.3;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 140 - 20;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 340 - 125;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({ color: 0xd4aa78, size: 0.22, transparent: true, opacity: 0.4 });
     return new THREE.Points(geo, mat);
+  }
+
+  public teleportToHub(hub: 'agadez' | 'seguedine' | 'madama' | 'al_gatrun' | 'sabha' | 'tripoli'): void {
+    const coords: Record<typeof hub, { px: number; pz: number; tx: number; tz: number }> = {
+      agadez: { px: 0, pz: 30, tx: 6.5, tz: 18 },
+      seguedine: { px: 0, pz: -55, tx: 6.0, tz: -52 },
+      madama: { px: 0, pz: -115, tx: 5.5, tz: -112 },
+      al_gatrun: { px: 0, pz: -164, tx: 5.5, tz: -160 },
+      sabha: { px: 0, pz: -214, tx: 5.5, tz: -210 },
+      tripoli: { px: 0, pz: -259, tx: 5.5, tz: -255 },
+    };
+    const c = coords[hub];
+    this.inVehicle = false;
+    this.truckSpeed = 0;
+    this.playerGroup.visible = true;
+    this.playerX = c.px;
+    this.playerZ = c.pz;
+    this.playerYaw = Math.PI;
+    this.truckX = c.tx;
+    this.truckZ = c.tz;
+    this.truckYaw = Math.PI;
+    this.truckGroup.position.set(this.truckX, 0, this.truckZ);
+    this.truckGroup.rotation.y = this.truckYaw;
+    this.playerGroup.position.set(this.playerX, 0, this.playerZ);
+    this.camYawOffset = 0;
+    this.detection = 0;
   }
 
   public toggleVehicle(): boolean {
@@ -819,7 +1076,7 @@ export class GTAWorldEngine {
       const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
 
       if (accel !== 0) {
-        this.truckSpeed = THREE.MathUtils.clamp(this.truckSpeed + accel * 18 * dt, -8, 22);
+        this.truckSpeed = THREE.MathUtils.clamp(this.truckSpeed + accel * 20 * dt, -10, 26);
       } else {
         this.truckSpeed *= Math.pow(0.18, dt);
         if (Math.abs(this.truckSpeed) < 0.15) this.truckSpeed = 0;
@@ -830,7 +1087,7 @@ export class GTAWorldEngine {
       }
 
       const nextX = THREE.MathUtils.clamp(this.truckX + Math.sin(this.truckYaw) * this.truckSpeed * dt, -34, 34);
-      const nextZ = THREE.MathUtils.clamp(this.truckZ + Math.cos(this.truckYaw) * this.truckSpeed * dt, -60, 38);
+      const nextZ = THREE.MathUtils.clamp(this.truckZ + Math.cos(this.truckYaw) * this.truckSpeed * dt, -274, 38);
       if (!this.collidesObstacle(nextX, nextZ, 2.0)) {
         this.truckX = nextX;
         this.truckZ = nextZ;
@@ -851,7 +1108,6 @@ export class GTAWorldEngine {
       if (forward !== 0 || strafe !== 0) {
         moving = true;
         const speed = input.crouch ? 2.6 : input.sprint ? 7.8 : 4.8;
-        // Camera-relative GTA movement
         const camForwardX = -Math.sin(this.camYawOffset);
         const camForwardZ = -Math.cos(this.camYawOffset);
         const camRightX = Math.cos(this.camYawOffset);
@@ -864,7 +1120,7 @@ export class GTAWorldEngine {
         mz /= len;
 
         const nextX = THREE.MathUtils.clamp(this.playerX + mx * speed * dt, -36, 36);
-        const nextZ = THREE.MathUtils.clamp(this.playerZ + mz * speed * dt, -86, 40);
+        const nextZ = THREE.MathUtils.clamp(this.playerZ + mz * speed * dt, -281, 40);
         if (!this.collidesObstacle(nextX, nextZ, 0.55)) {
           this.playerX = nextX;
           this.playerZ = nextZ;
@@ -981,15 +1237,46 @@ export class GTAWorldEngine {
     const zoneName =
       activeZ >= 8
         ? 'AGADEZ GHETTO & MARKET HUB'
-        : activeZ >= -52
+        : activeZ >= -50
         ? 'OPEN SAHARA CORRIDOR (RN21 · KAOUAR)'
-        : 'SÉGUÉDINE MILITARY CHECKPOINT';
+        : activeZ >= -95
+        ? 'SÉGUÉDINE MILITARY CHECKPOINT'
+        : activeZ >= -145
+        ? 'MADAMA (1931 COLONIAL FORT · FRONTIER)'
+        : activeZ >= -195
+        ? 'AL GATRUN PARK, LIBYA'
+        : activeZ >= -245
+        ? 'SABHA (FEZZAN · FORT ELENA)'
+        : 'GHUT SHAAL / TRIPOLI & MEDITERRANEAN COAST';
 
-    // Real OpenStreetMap coordinates: Agadez (16.9742°N, 7.9883°E, 501m) -> Séguédine (20.1919°N, 12.9675°E, 459m)
-    const progress = THREE.MathUtils.clamp((34 - activeZ) / 110, 0, 1);
-    const lat = THREE.MathUtils.lerp(16.9742, 20.1919, progress);
-    const lon = THREE.MathUtils.lerp(7.9883, 12.9675, progress);
-    const elev = Math.round(THREE.MathUtils.lerp(501, 459, progress));
+    // Real OpenStreetMap waypoints: Agadez -> Séguédine -> Madama -> Al Gatrun -> Sabha -> Janzur/Tripoli
+    const waypoints: Array<[number, number, number, number]> = [
+      [30, 16.9742, 7.9883, 501],
+      [-66, 20.1919, 12.9675, 459],
+      [-125, 21.9494, 13.6514, 540],
+      [-175, 24.9289, 14.5758, 440],
+      [-225, 27.0389, 14.4264, 420],
+      [-280, 32.8172, 13.0111, 19],
+    ];
+    let lat = waypoints[0][1];
+    let lon = waypoints[0][2];
+    let elev = waypoints[0][3];
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const [z0, la0, lo0, el0] = waypoints[i];
+      const [z1, la1, lo1, el1] = waypoints[i + 1];
+      if (activeZ <= z0 && activeZ >= z1) {
+        const t = THREE.MathUtils.clamp((z0 - activeZ) / (z0 - z1), 0, 1);
+        lat = THREE.MathUtils.lerp(la0, la1, t);
+        lon = THREE.MathUtils.lerp(lo0, lo1, t);
+        elev = Math.round(THREE.MathUtils.lerp(el0, el1, t));
+        break;
+      } else if (activeZ < waypoints[waypoints.length - 1][0]) {
+        const last = waypoints[waypoints.length - 1];
+        lat = last[1];
+        lon = last[2];
+        elev = last[3];
+      }
+    }
     const gpsLabel = `${lat.toFixed(3)}°N ${lon.toFixed(3)}°E · ${elev}m`;
 
     return {
@@ -1025,7 +1312,6 @@ export class GTAWorldEngine {
   private findNearestInteractable(): WorldInteractable | null {
     const candidates: WorldInteractable[] = [];
 
-    // Toyota Tundra boarding/dismounting
     if (this.inVehicle) {
       candidates.push({
         id: 'tundra_vehicle',
@@ -1077,6 +1363,15 @@ export class GTAWorldEngine {
       x: 13,
       z: -76,
       radius: 3.6,
+      type: 'checkpoint_exit',
+    });
+
+    candidates.push({
+      id: 'mediterranean_dinghy',
+      label: '[E] Approach Overcrowded Mediterranean Launch Dinghy (Day 47)',
+      x: 0,
+      z: -280,
+      radius: 4.2,
       type: 'checkpoint_exit',
     });
 

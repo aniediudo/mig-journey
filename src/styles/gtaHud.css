@@ -41,6 +41,32 @@
   padding: 0.3rem 0.65rem;
 }
 
+.gta-hub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  pointer-events: auto;
+}
+
+.gta-hub-btn {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 0.28rem 0.52rem;
+  background: rgba(16, 13, 10, 0.76);
+  color: var(--text-secondary);
+  border: 1px solid rgba(212, 182, 142, 0.28);
+  cursor: pointer;
+}
+
+.gta-hub-btn:hover,
+.gta-hub-btn.active {
+  color: #fff6e8;
+  border-color: var(--accent-amber);
+  background: rgba(58, 42, 26, 0.88);
+}
+
 /* Top-Right GTA Cash & Minimal Status */
 .gta-top-right {
   position: fixed;

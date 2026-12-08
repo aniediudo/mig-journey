@@ -71,6 +71,14 @@ export class GTACorridorApp {
         <div class="gta-controls-hint">
           WASD: Move / Drive · SHIFT: Sprint · C: Crouch · E: Interact / Board Truck · DRAG MOUSE: Rotate Camera
         </div>
+        <div class="gta-hub-bar" aria-label="Corridor Sector Fast Travel">
+          <button class="gta-hub-btn" data-hub="agadez" type="button">AGADEZ</button>
+          <button class="gta-hub-btn" data-hub="seguedine" type="button">SÉGUÉDINE</button>
+          <button class="gta-hub-btn" data-hub="madama" type="button">MADAMA FORT</button>
+          <button class="gta-hub-btn" data-hub="al_gatrun" type="button">AL GATRUN</button>
+          <button class="gta-hub-btn" data-hub="sabha" type="button">SABHA</button>
+          <button class="gta-hub-btn" data-hub="tripoli" type="button">TRIPOLI COAST</button>
+        </div>
       </div>
 
       <div class="gta-top-right">
@@ -111,6 +119,22 @@ export class GTACorridorApp {
         <div id="gta-subtitle" class="gta-subtitle"></div>
       </div>
     `;
+
+    this.hudRoot.querySelectorAll('.gta-hub-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hub = (btn as HTMLElement).dataset.hub as
+          | 'agadez'
+          | 'seguedine'
+          | 'madama'
+          | 'al_gatrun'
+          | 'sabha'
+          | 'tripoli';
+        this.closeDialogue();
+        this.world.teleportToHub(hub);
+        this.audio.playCue('breath');
+        this.showSubtitle(`Arrived at ${hub.replace('_', ' ').toUpperCase()}. Explore on foot [WASD] or drive the parked truck [E].`, 5);
+      });
+    });
 
     document.getElementById('gta-prompt')?.addEventListener('click', () => this.triggerInteract());
     document.getElementById('gta-drink-btn')?.addEventListener('click', () => this.handleDrink());
@@ -221,6 +245,55 @@ export class GTACorridorApp {
     }
 
     if (target.type === 'checkpoint_exit') {
+      if (target.id === 'mediterranean_dinghy') {
+        this.openDialogue(
+          'Mediterranean Launch Beach — Day 47 (Janzur / Ghut Shaal)',
+          'An overcrowded inflatable dinghy rocks in the surf. Dozens wait in the dark for Lampedusa, Italy. This is the final fork of the 47-day corridor.',
+          [
+            {
+              key: '1',
+              label: 'Board the Overcrowded Dinghy (High-Risk Crossing)',
+              action: () => {
+                this.missionComplete = true;
+                this.audio.playCue('alert');
+                this.closeDialogue();
+                this.showSubtitle(
+                  'ENDING I — THE SEA: You push off into the Mediterranean swell. Survival depends on the sea, Coast Guard patrols, and rescue boats.',
+                  14
+                );
+              },
+            },
+            {
+              key: '2',
+              label: 'Step Back into Tripoli (Stay in the Detention-Labor Loop)',
+              action: () => {
+                this.missionComplete = true;
+                this.audio.playCue('breath');
+                this.closeDialogue();
+                this.showSubtitle(
+                  'ENDING II — THE LOOP: You refuse the boat and return to Ghut Shaal’s workshops—alive, indebted, and waiting for another window.',
+                  14
+                );
+              },
+            },
+            {
+              key: '3',
+              label: 'Witness Exit — Preserve Evidence & Publish Investigation',
+              action: () => {
+                this.missionComplete = true;
+                this.audio.playCue('coin');
+                this.closeDialogue();
+                this.showSubtitle(
+                  'ENDING III — THE WITNESS (FIJ): Your hidden phone survived 47 days from Agadez to Tripoli. The corridor’s testimony reaches the world.',
+                  14
+                );
+              },
+            },
+          ]
+        );
+        return;
+      }
+
       this.missionComplete = true;
       this.audio.playCue('breath');
       this.showSubtitle(
@@ -360,6 +433,125 @@ export class GTACorridorApp {
           },
         ]
       );
+    } else if (target.id === 'anita_madama') {
+      this.openDialogue(
+        'Anita (Madama Frontier Shelter)',
+        'Libyan patrols shoot black Tundras on sight past the 1931 Fort—every convoy swaps to white Hilux pickups here, and the dunes east of the runway are mined.',
+        [
+          {
+            key: '1',
+            label: 'Heed Warning & Prep for White Hilux Crossing',
+            action: () => {
+              this.audio.playCue('breath');
+              this.closeDialogue();
+              this.showSubtitle(
+                'Noted: stay on the packed wheel tracks past Madama Airfield and watch for Libyan Hilux convoys toward Al Gatrun.',
+                7
+              );
+            },
+          },
+        ]
+      );
+    } else if (target.id === 'tranke_stranger') {
+      this.openDialogue(
+        'Al Gatrun Park Stranger ("Taxi Driver")',
+        'Hey brother, your connection man sent me to pick you up from Al Gatrun Park. Hop in—free ride to Sabha!',
+        [
+          {
+            key: '1',
+            label: 'Demand Photo Verification from Your Connection Man (Safe)',
+            action: () => {
+              this.audio.playCue('breath');
+              this.closeDialogue();
+              this.showSubtitle(
+                'He curses and walks off. You just avoided a tranke (ransom-house kidnapping trap) at Al Gatrun Park.',
+                7
+              );
+            },
+          },
+          {
+            key: '2',
+            label: 'Trust Him & Follow to the Side Road (Tranke Trap)',
+            action: () => {
+              this.audio.playCue('alert');
+              this.closeDialogue();
+              this.showSubtitle(
+                'AMBUSH ALERT: Armed tranke brokers demand ransom! Never leave Al Gatrun Park without a verified connection photo.',
+                8
+              );
+            },
+          },
+        ]
+      );
+    } else if (target.id === 'prince_sabha') {
+      this.openDialogue(
+        'Prince (Sabha Migrant Camp)',
+        'Alhaji Buzu abandoned half his passengers in Fezzan. Keep your head down below Fort Elena—militia raids sweep these concrete compounds at dusk.',
+        [
+          {
+            key: '1',
+            label: 'Thank Prince & Verify Safe Route North',
+            action: () => {
+              this.audio.playCue('breath');
+              this.closeDialogue();
+              this.showSubtitle(
+                'Prince points you toward Umar’s Lodge and warns you to check every dinar rate before handing over cash.',
+                6
+              );
+            },
+          },
+        ]
+      );
+    } else if (target.id === 'umar_sabha') {
+      this.openDialogue(
+        'Umar (Sabha Lodge Broker)',
+        'Transport to Tripoli is 2,340 LYD—and give me your phone so I can "mail" it safely past the checkpoints for you.',
+        [
+          {
+            key: '1',
+            label: 'Refuse Phone Handover & Challenge the Double-Charge',
+            action: () => {
+              this.audio.playCue('coin');
+              this.closeDialogue();
+              this.showSubtitle(
+                'You keep your phone concealed and expose the double-spend scam. Your documentary evidence stays intact.',
+                7
+              );
+            },
+          },
+          {
+            key: '2',
+            label: 'Hand Over Phone & Cash (Lose Evidence)',
+            action: () => {
+              this.audio.playCue('alert');
+              this.closeDialogue();
+              this.showSubtitle(
+                'Umar vanishes with your phone and dinars—the classic Sabha phone-mail scam documented in the 47-day report.',
+                7
+              );
+            },
+          },
+        ]
+      );
+    } else if (target.id === 'workshop_boss') {
+      this.openDialogue(
+        'Ghut Shaal Mechanic Boss (Tripoli)',
+        'You want out of the workshop to the Mediterranean beach? 1,350 LYD exit fee—and ride disguised in the back of a commercial truck so militias don’t pull you out.',
+        [
+          {
+            key: '1',
+            label: 'Accept Commercial-Truck Disguise & Head to the Launch Beach',
+            action: () => {
+              this.audio.playCue('coin');
+              this.closeDialogue();
+              this.showSubtitle(
+                'You slip past Ghut Shaal’s checkpoints toward the surf. Walk north to the Mediterranean dinghy [E] to face the Day 47 fork.',
+                8
+              );
+            },
+          },
+        ]
+      );
     }
   }
 
@@ -487,13 +679,23 @@ export class GTACorridorApp {
 
     const objEl = document.getElementById('gta-objective');
     if (objEl) {
-      objEl.textContent = this.missionComplete
-        ? 'OBJECTIVE COMPLETE: Séguédine Cleared — Libya Ahead'
-        : snap.playerZ > 8
-        ? 'OBJECTIVE: Talk to NPCs [E] or Board Toyota Tundra [E] & Drive North'
-        : snap.playerZ > -52
-        ? 'OBJECTIVE: Drive North Through Sahara Sandstorm to Séguédine'
-        : 'OBJECTIVE: Dismount [E] · Stash Garri Sack · Bribe Officer or Stealth Bypass East Dunes';
+      const z = snap.inVehicle ? snap.vehicleZ : snap.playerZ;
+      objEl.textContent =
+        z >= 8
+          ? 'OBJECTIVE: Talk to NPCs [E] or Board Toyota Tundra [E] & Drive North'
+          : z >= -50
+          ? 'OBJECTIVE: Drive North Through Sahara Sandstorm to Séguédine'
+          : z >= -95
+          ? this.missionComplete
+            ? 'SÉGUÉDINE CLEARED — Continue North to Madama Frontier (or Use Sector Bar)'
+            : 'OBJECTIVE: Dismount [E] · Stash Garri Sack · Bribe Officer or Stealth Bypass East Dunes'
+          : z >= -145
+          ? 'OBJECTIVE (MADAMA): Speak with Anita [E] · Inspect 1931 Fort & White Hilux Swap'
+          : z >= -195
+          ? 'OBJECTIVE (AL GATRUN): Avoid Tranke Kidnapping Trap [E] · Head North to Sabha'
+          : z >= -245
+          ? 'OBJECTIVE (SABHA): Talk to Prince & Umar [E] Below Fort Elena · Protect Your Phone'
+          : 'OBJECTIVE (TRIPOLI COAST): Speak with Workshop Boss [E] · Reach Mediterranean Dinghy (Day 47)';
     }
 
     this.updateMinimap(snap);
