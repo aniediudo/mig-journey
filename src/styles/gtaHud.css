@@ -1,0 +1,246 @@
+/* GTA-Style Minimal Diegetic HUD — Zero Static Text Walls */
+#gta-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  font-family: var(--font-mono);
+}
+
+#gta-hud > * {
+  pointer-events: auto;
+}
+
+/* Top-Left Zone & Controls Hint */
+.gta-top-left {
+  position: fixed;
+  top: 1.1rem;
+  left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.gta-zone-tag {
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f3e8d8;
+  background: rgba(12, 10, 8, 0.72);
+  border-left: 3px solid var(--accent-ochre);
+  padding: 0.38rem 0.75rem;
+  backdrop-filter: blur(6px);
+}
+
+.gta-controls-hint {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: rgba(235, 224, 208, 0.78);
+  background: rgba(12, 10, 8, 0.58);
+  padding: 0.3rem 0.65rem;
+}
+
+/* Top-Right GTA Cash & Minimal Status */
+.gta-top-right {
+  position: fixed;
+  top: 1.1rem;
+  right: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.gta-cash {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #e6c27a;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.gta-bars {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  background: rgba(12, 10, 8, 0.72);
+  padding: 0.35rem 0.6rem;
+  border: 1px solid rgba(212, 182, 142, 0.22);
+}
+
+.gta-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  width: 78px;
+}
+
+.gta-bar-item span {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.gta-bar-track {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.gta-bar-fill {
+  height: 100%;
+  transition: width 0.12s ease;
+}
+
+.gta-bar-fill.hyd {
+  background: #5ca4c7;
+}
+
+.gta-bar-fill.stam {
+  background: #7da86f;
+}
+
+.gta-bar-fill.det {
+  background: #c94c38;
+}
+
+/* Bottom-Left GTA Mini-Map Radar */
+.gta-minimap-wrap {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.gta-minimap {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  background: radial-gradient(circle at center, rgba(28, 22, 16, 0.88), rgba(11, 9, 8, 0.94));
+  border: 2px solid rgba(212, 182, 142, 0.52);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.minimap-road {
+  position: absolute;
+  left: 44%;
+  top: 0;
+  bottom: 0;
+  width: 12%;
+  background: rgba(168, 130, 86, 0.22);
+}
+
+.minimap-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.minimap-dot.player {
+  width: 11px;
+  height: 11px;
+  background: #ffffff;
+  border: 2px solid #0e0b09;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
+  z-index: 4;
+}
+
+.minimap-dot.truck {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #e3a554;
+  border: 1px solid #120e0a;
+  z-index: 3;
+}
+
+.minimap-dot.npc-friendly {
+  background: #77b56b;
+}
+
+.minimap-dot.npc-broker {
+  background: #e3b854;
+}
+
+.minimap-dot.npc-soldier {
+  background: #d64937;
+}
+
+.minimap-dot.waypoint {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #67a363;
+  background: transparent;
+}
+
+.minimap-caption {
+  max-width: 176px;
+  font-size: 0.64rem;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  background: rgba(12, 10, 8, 0.72);
+  padding: 0.24rem 0.5rem;
+}
+
+/* Bottom-Center GTA Subtitle, Contextual [E] Prompt & Quick Dialogue Choices */
+.gta-bottom-center {
+  position: fixed;
+  bottom: 1.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  pointer-events: none;
+}
+
+.gta-bottom-center > * {
+  pointer-events: auto;
+}
+
+.gta-prompt-pill {
+  padding: 0.52rem 1.05rem;
+  background: rgba(16, 13, 10, 0.88);
+  border: 1px solid var(--accent-amber);
+  color: #fff6e8;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.gta-subtitle {
+  width: 100%;
+  text-align: center;
+  padding: 0.65rem 1.1rem;
+  background: rgba(8, 7, 6, 0.82);
+  border-top: 1px solid rgba(212, 182, 142, 0.25);
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: #f4ece1;
+  text-shadow: 0 1px 3px #000;
+}
+
+.gta-choice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.gta-alert-strip {
+  padding: 0.45rem 0.95rem;
+  background: rgba(166, 65, 45, 0.92);
+  color: #fff5ee;
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
