@@ -435,7 +435,7 @@ export class GTACorridorApp {
 
     // Update minimal GTA HUD
     const zoneEl = document.getElementById('gta-zone-tag');
-    if (zoneEl) zoneEl.textContent = `${snap.inVehicle ? 'DRIVING TUNDRA · ' : ''}${snap.zoneName}`;
+    if (zoneEl) zoneEl.textContent = `${snap.inVehicle ? 'DRIVING TUNDRA · ' : ''}${snap.zoneName} · ${snap.gpsLabel}`;
 
     const totals = getTotalCash(this.state.concealment);
     const cashEl = document.getElementById('gta-cash');
