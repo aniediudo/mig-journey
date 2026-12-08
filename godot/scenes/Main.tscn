@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3 uid="uid://c47daysmainscene"]
+
+[ext_resource type="Script" path="res://scripts/world/sahara_world.gd" id="1_world"]
+[ext_resource type="Script" path="res://scripts/audio/soundscape.gd" id="2_audio"]
+[ext_resource type="Script" path="res://scripts/ui/main_controller.gd" id="3_ui"]
+
+[node name="Main" type="Node"]
+
+[node name="SaharaWorld" type="Node3D" parent="."]
+script = ExtResource("1_world")
+
+[node name="Soundscape" type="Node" parent="."]
+script = ExtResource("2_audio")
+
+[node name="UIController" type="CanvasLayer" parent="."]
+script = ExtResource("3_ui")

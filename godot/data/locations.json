@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": "FIJ 47-Day Undercover Investigation (May 22 - July 7, 2026)",
+  "currencyRates": {
+    "NGN": 1.0,
+    "CFA_TO_NGN": 3.0,
+    "LYD_TO_NGN": 172.4
+  },
+  "locations": [
+    { "id": "kano_rijiyar_lemo", "name": "Kano (Rijiyar Lemo)", "country": "Nigeria", "act": 1, "dayRange": [1, 2], "type": "hub", "ambientTempC": [28, 34] },
+    { "id": "magaria_zinder", "name": "Magaria (Zinder)", "country": "Niger", "act": 1, "dayRange": [2, 3], "type": "hub", "ambientTempC": [26, 38] },
+    { "id": "agadez_ghetto", "name": "Agadez / Tchirozerine", "country": "Niger", "act": 1, "dayRange": [4, 21], "type": "hub", "ambientTempC": [22, 42] },
+    { "id": "sahara_tundra_corridor", "name": "Toret → Emzig'ghar → Mite → Lapei", "country": "Niger", "act": 2, "dayRange": [22, 23], "type": "corridor", "ambientTempC": [14, 50] },
+    { "id": "seguedine_checkpoint", "name": "Séguédine (Sigidim)", "country": "Niger", "act": 2, "dayRange": [24, 24], "type": "checkpoint", "ambientTempC": [16, 40] },
+    { "id": "madama_fort", "name": "Madama (1931 Fort)", "country": "Niger-Libya Border", "act": 2, "dayRange": [25, 30], "type": "hub", "ambientTempC": [12, 46] },
+    { "id": "al_gatrun_park", "name": "Al Gatrun Park & Garage", "country": "Libya", "act": 3, "dayRange": [31, 33], "type": "hub", "ambientTempC": [18, 48] },
+    { "id": "sabha_desert_trek", "name": "Al Gatrun → Sabha Night Trek", "country": "Libya", "act": 3, "dayRange": [33, 34], "type": "corridor", "ambientTempC": [14, 22] },
+    { "id": "sabha_lodge", "name": "Sabha (Umar's Lodge)", "country": "Libya", "act": 3, "dayRange": [34, 37], "type": "hub", "ambientTempC": [20, 40] },
+    { "id": "braq_farm", "name": "Braq Smuggling Farm", "country": "Libya", "act": 3, "dayRange": [38, 40], "type": "hub", "ambientTempC": [22, 44] },
+    { "id": "tripoli_ghut_shaal", "name": "Ghut Shaal / Tripoli", "country": "Libya", "act": 4, "dayRange": [41, 46], "type": "hub", "ambientTempC": [24, 36] },
+    { "id": "mediterranean_coast", "name": "Mediterranean Coast & Open Sea", "country": "International Waters", "act": 4, "dayRange": [47, 47], "type": "corridor", "ambientTempC": [18, 26] }
+  ]
+}
