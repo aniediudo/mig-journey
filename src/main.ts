@@ -48,6 +48,13 @@ import {
   SABHA_TOTAL_DOUBLE_SPEND_LYD,
   SABHA_TRIPOLI_EXPEDITE_LYD,
 } from './sim/chapter2';
+import {
+  resolveBraqFarmStandoff,
+  resolveFinalEnding,
+  stepMediterraneanBoat,
+  stepTripoliTruckStealth,
+  TRIPOLI_WORKSHOP_EXIT_FEE_LYD,
+} from './sim/chapter3';
 import type { GameState, SalvageItemId, StashItem, StorageSlot } from './sim/types';
 
 class Project47DaysApp {
@@ -56,6 +63,13 @@ class Project47DaysApp {
   private trekSweepTimer = 0;
   private trekProne = false;
   private triageElapsed = 0;
+  private truckCheckElapsed = 0;
+  private truckHoldingBreath = false;
+  private seaLaunchStarted = false;
+  private boatBailing = false;
+  private boatDucking = false;
+  private boatSpotlightTimer = 0;
+  private boatSpotlightActive = false;
   private renderer: SaharaRenderer;
   private audio: SoundscapeEngine;
 
@@ -371,6 +385,25 @@ class Project47DaysApp {
     } else if (scene === 'sabha_lodge') {
       this.state.physiology.day = 35;
       this.state.physiology.ambientTempC = 28;
+    } else if (scene === 'braq_farm') {
+      this.state.physiology.day = 38;
+      this.state.physiology.ambientTempC = 43;
+    } else if (scene === 'tripoli_disguise') {
+      this.state.physiology.day = 43;
+      this.state.physiology.ambientTempC = 26;
+      this.truckCheckElapsed = 0;
+      this.truckHoldingBreath = false;
+    } else if (scene === 'mediterranean_launch') {
+      this.state.physiology.day = 47;
+      this.state.physiology.ambientTempC = 19;
+      this.seaLaunchStarted = false;
+      this.boatBailing = false;
+      this.boatDucking = false;
+      this.boatSpotlightTimer = 0;
+      this.boatSpotlightActive = false;
+    } else if (scene === 'debrief_ch3') {
+      this.state.physiology.day = 47;
+      this.state.physiology.ambientTempC = 22;
     }
 
     this.updateHeader();
@@ -399,15 +432,26 @@ class Project47DaysApp {
       bags_no_triage: 'SABHA HIGHWAY · 30-SECOND "BAGS, NO!" TRIAGE',
       sabha_lodge: 'SABHA, LIBYA · UMAR\'S LODGE',
       debrief_ch2: 'CHAPTER 2 FIELD REPORT · TRIPOLI APPROACH',
+      braq_farm: 'BRAQ, LIBYA · SMUGGLING FARM',
+      tripoli_disguise: 'GHUT SHAAL / TRIPOLI · URBAN TRUCK DISGUISE',
+      mediterranean_launch: 'MEDITERRANEAN COAST · DAY 47',
+      debrief_ch3: 'DAY 47 EPILOGUE · FULL CORRIDOR RECORD',
     };
     this.hudPlace.textContent = placeMap[this.state.scene];
+    const isCh3 =
+      this.state.scene === 'braq_farm' ||
+      this.state.scene === 'tripoli_disguise' ||
+      this.state.scene === 'mediterranean_launch' ||
+      this.state.scene === 'debrief_ch3';
     const isCh2 =
       this.state.scene === 'al_gatrun_park' ||
       this.state.scene === 'konza_trek' ||
       this.state.scene === 'bags_no_triage' ||
       this.state.scene === 'sabha_lodge' ||
       this.state.scene === 'debrief_ch2';
-    document.title = isCh2
+    document.title = isCh3
+      ? '47 DAYS — Chapter 3: Braq, Tripoli & The Mediterranean'
+      : isCh2
       ? '47 DAYS — Chapter 2: Al Gatrun to Sabha'
       : '47 DAYS — Chapter 1: Agadez to Séguédine';
   }
@@ -497,6 +541,14 @@ class Project47DaysApp {
       this.renderSabhaLodge();
     } else if (s === 'debrief_ch2') {
       this.renderDebriefCh2();
+    } else if (s === 'braq_farm') {
+      this.renderBraqFarm();
+    } else if (s === 'tripoli_disguise') {
+      this.renderTripoliDisguise();
+    } else if (s === 'mediterranean_launch') {
+      this.renderMediterraneanLaunch();
+    } else if (s === 'debrief_ch3') {
+      this.renderDebriefCh3();
     } else {
       this.renderDebrief();
     }
@@ -507,7 +559,7 @@ class Project47DaysApp {
     const acc = this.state.accessibility;
     this.uiRoot.innerHTML = `
       <section class="title-stage">
-        <p class="eyebrow">PROJECT "47 DAYS" · VERTICAL SLICE · CHAPTERS 1 & 2</p>
+        <p class="eyebrow">PROJECT "47 DAYS" · COMPLETE VERTICAL SLICE · CHAPTERS 1–3</p>
         <h1>THE 47-DAY CORRIDOR</h1>
         <p class="title-subtitle">
           A grounded narrative survival simulation adapted from 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, May 22 – July 7, 2026). No gunplay. No arcade bars. Only concealment, endurance, and split-second moral choices.
@@ -540,8 +592,9 @@ class Project47DaysApp {
         </div>
 
         <div class="btn-row">
-          <button id="btn-start-chapter" class="primary-btn" type="button">CHAPTER 1 — AGADEZ TO SÉGUÉDINE (DAY 21)</button>
-          <button id="btn-start-chapter2" class="secondary-btn" type="button">CHAPTER 2 — AL GATRUN & 20 KM SABHA TREK (DAY 32)</button>
+          <button id="btn-start-chapter" class="primary-btn" type="button">CH 1 — AGADEZ TO SÉGUÉDINE (DAY 21)</button>
+          <button id="btn-start-chapter2" class="secondary-btn" type="button">CH 2 — AL GATRUN & SABHA TREK (DAY 32)</button>
+          <button id="btn-start-chapter3" class="secondary-btn" type="button">CH 3 — BRAQ, TRIPOLI & SEA (DAY 38–47)</button>
         </div>
       </section>
     `;
@@ -578,6 +631,12 @@ class Project47DaysApp {
       this.audio.init();
       this.audio.setTinnitusEnabled(this.state.accessibility.tinnitusEnabled);
       this.setScene('al_gatrun_park');
+    });
+    document.getElementById('btn-start-chapter3')?.addEventListener('click', () => {
+      this.state.accessibility.contentAdvisoryAccepted = true;
+      this.audio.init();
+      this.audio.setTinnitusEnabled(this.state.accessibility.tinnitusEnabled);
+      this.setScene('braq_farm');
     });
   }
 
@@ -1853,12 +1912,369 @@ class Project47DaysApp {
         </p>
 
         <div class="btn-row" style="margin-top:1rem;">
-          <button id="btn-return-title" class="primary-btn" type="button">RETURN TO TITLE</button>
+          ${
+            !ch2.trankeCaptured
+              ? '<button id="btn-continue-ch3" class="primary-btn" type="button">CONTINUE TO CHAPTER 3 — BRAQ & TRIPOLI (DAY 38) →</button>'
+              : ''
+          }
+          <button id="btn-return-title" class="secondary-btn" type="button">RETURN TO TITLE</button>
         </div>
       </section>
     `;
 
+    document.getElementById('btn-continue-ch3')?.addEventListener('click', () => {
+      this.setScene('braq_farm');
+    });
+
     document.getElementById('btn-return-title')?.addEventListener('click', () => {
+      const prevAcc = { ...this.state.accessibility };
+      this.state = createChapter1State(this.state.mode);
+      this.state.accessibility = prevAcc;
+      this.setScene('title');
+    });
+  }
+
+  private renderBraqFarm(): void {
+    const ch3 = this.state.chapter3;
+    const solidarity = Math.max(74, calculateGroupSolidarity(this.state.companions)); // 20 multinational migrants united in hut
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 3 · SCENE 1 · BRAQ SMUGGLING FARM, LIBYA · DAY 38 (43°C)</p>
+        <h2>Twenty Against One Stick — Collective Refusal</h2>
+        <p class="narrative-copy">
+          After riding eight-to-a-three-man-seat in a Hilux out of Sabha, you are held on an isolated rural farm in Braq alongside twenty migrants from Nigeria, Ghana, Niger, and South Sudan. The driver's brother bursts into the hut swinging a heavy wooden stick after stripping cash from the neighbouring shed: <em>"Any migrant who wants money should earn it on the farm."</em>
+        </p>
+        <p class="mono" style="font-size:0.78rem;color:var(--accent-amber);margin:0 0 0.75rem;">
+          HUT SOLIDARITY: ${solidarity}/100 · THREAT THRESHOLD: 62/100 (UNARMED OVERSEER WITH STICK)
+        </p>
+
+        ${
+          ch3.braqRefusalAttempted
+            ? `<p class="quote-strip">${
+                ch3.braqOutcome === 'dignity_victory'
+                  ? 'Twenty migrants lock eyes and refuse to move. When he strikes the darkest-skinned man twice, another grabs a stick in self-defense—pandemonium erupts, you pull him back from lethal escalation, and the overseer backs down. Nobody works the farm today.'
+                  : 'You file out silently into the 43°C fields for hours of unpaid labour under the scorching sun to avoid a wider confrontation.'
+              }</p>`
+            : ''
+        }
+
+        <div class="btn-row">
+          ${
+            !ch3.braqRefusalAttempted
+              ? `
+                <button id="btn-braq-refuse" class="primary-btn" type="button">
+                  STAND TOGETHER WITH ALL 20 MIGRANTS — REFUSE UNPAID FARM LABOUR
+                </button>
+                <button id="btn-braq-comply" class="secondary-btn" type="button">
+                  KEEP HEAD DOWN & WORK THE FARM FIELDS IN SILENCE
+                </button>
+              `
+              : `<button id="btn-to-tripoli" class="primary-btn" type="button">MOVE NORTH VIA ASH SHWAYRIF TO GHUT SHAAL / TRIPOLI →</button>`
+          }
+        </div>
+      </section>
+    `;
+
+    document.getElementById('btn-braq-refuse')?.addEventListener('click', () => {
+      const res = resolveBraqFarmStandoff(
+        this.state.chapter3,
+        'collective_refusal',
+        solidarity,
+        this.state.physiology.stamina
+      );
+      this.state.chapter3 = res.next;
+      this.audio.playCue('breath');
+      addJournalEntry(this.state, {
+        location: 'Braq Smuggling Farm',
+        text: 'Twenty migrants from Nigeria, Ghana, Niger, and South Sudan refused unpaid farm labour together. Even inside a system built on submission, saying no held the line.',
+        tag: 'solidarity',
+      });
+      this.renderBraqFarm();
+    });
+
+    document.getElementById('btn-braq-comply')?.addEventListener('click', () => {
+      const res = resolveBraqFarmStandoff(
+        this.state.chapter3,
+        'comply_farm_labour',
+        solidarity,
+        this.state.physiology.stamina
+      );
+      this.state.chapter3 = res.next;
+      this.state.physiology = tickPhysiology(this.state.physiology, 3.0, {
+        inShade: false,
+        exertion: 0.9,
+        nightConvoy: false,
+      });
+      this.audio.playCue('dig');
+      addJournalEntry(this.state, {
+        location: 'Braq Smuggling Farm',
+        text: 'Endured hours of unpaid farm labour under 43°C heat to avoid triggering an armed escalation before the north-bound transfer.',
+        tag: 'choice',
+      });
+      this.renderBraqFarm();
+    });
+
+    document.getElementById('btn-to-tripoli')?.addEventListener('click', () => {
+      this.setScene('tripoli_disguise');
+    });
+  }
+
+  private renderTripoliDisguise(): void {
+    const ch3 = this.state.chapter3;
+    const progressPct = Math.min(100, Math.round((this.truckCheckElapsed / 10) * 100));
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">CHAPTER 3 · SCENE 2 · GHUT SHAAL (JANZUR) & TRIPOLI · DAY 43</p>
+        <h2>Paint-Stained Clothes Beneath Broken Furniture</h2>
+        <p class="narrative-copy">
+          Inside a fenced mechanic workshop in Ghut Shaal, the boss—who wears spotless white robes to Friday Jummat prayers—extracts <strong>${TRIPOLI_WORKSHOP_EXIT_FEE_LYD.toLocaleString()} LYD exit fees</strong> per migrant (~40,500 LYD daily). To pass Tripoli’s heavily policed checkpoints, smugglers dress you in paint-stained factory overalls and wedge you inside a commercial truck beneath water containers and plastic tables.
+        </p>
+
+        ${
+          !ch3.tripoliExitPaid
+            ? `
+              <div class="btn-row">
+                <button id="btn-pay-workshop-hide" class="primary-btn" type="button">
+                  PAY ${TRIPOLI_WORKSHOP_EXIT_FEE_LYD.toLocaleString()} LYD EXIT FEE & HIDE UNDER TRUCK FURNITURE
+                </button>
+              </div>
+            `
+            : ch3.truckCheckpointPassed
+            ? `
+              <p class="quote-strip">
+                Bootsteps circle the tailgate. You stay motionless in the suffocating dark until the officer waves the commercial truck through. You have reached Tripoli’s coast.
+              </p>
+              <div class="btn-row">
+                <button id="btn-to-coast" class="primary-btn" type="button">REACH THE MEDITERRANEAN COAST (DAY 47) →</button>
+              </div>
+            `
+            : `
+              <p class="mono" style="font-size:0.78rem;color:var(--accent-amber);margin:0 0 0.4rem;">
+                TAILGATE INSPECTION PROGRESS: ${progressPct}% · MOVEMENT NOISE: ${Math.round(ch3.truckStillnessNoise)}%
+              </p>
+              <div class="tactile-track">
+                <div id="truck-check-fill" class="tactile-fill" style="width:${progressPct}%"></div>
+              </div>
+              <div class="btn-row">
+                <button id="btn-hold-breath" class="${this.truckHoldingBreath ? 'primary-btn' : 'danger-btn'}" type="button">
+                  ${this.truckHoldingBreath ? 'HOLDING BREATH & STILL (SILENT)' : 'HOLD BREATH & FREEZE UNDER FURNITURE'}
+                </button>
+              </div>
+            `
+        }
+      </section>
+    `;
+
+    document.getElementById('btn-pay-workshop-hide')?.addEventListener('click', () => {
+      this.state.chapter3.tripoliExitPaid = true;
+      this.truckCheckElapsed = 0;
+      this.truckHoldingBreath = true;
+      this.audio.playCue('coin');
+      addJournalEntry(this.state, {
+        location: 'Ghut Shaal, Tripoli',
+        text: 'Paid the 1,350 LYD workshop exit fee and hid beneath plastic tables and water containers in paint-stained factory clothes to pass Tripoli police checkpoints.',
+        tag: 'observation',
+      });
+      this.renderTripoliDisguise();
+    });
+
+    document.getElementById('btn-hold-breath')?.addEventListener('click', () => {
+      this.truckHoldingBreath = !this.truckHoldingBreath;
+      this.audio.playCue('breath');
+      this.renderTripoliDisguise();
+    });
+
+    document.getElementById('btn-to-coast')?.addEventListener('click', () => {
+      this.setScene('mediterranean_launch');
+    });
+  }
+
+  private renderMediterraneanLaunch(): void {
+    const ch3 = this.state.chapter3;
+
+    if (!this.seaLaunchStarted) {
+      this.uiRoot.innerHTML = `
+        <section class="stage-panel">
+          <p class="eyebrow">CHAPTER 3 · SCENE 3 · TRIPOLI & THE MEDITERRANEAN COAST · DAY 47</p>
+          <h2>The Arithmetic of Desperation</h2>
+          <p class="quote-strip">
+            Austin—arrested once at sea, imprisoned, ransomed, and working unpaid in Tripoli—refuses to turn back: "Am I better than those who have died? Am I better than those who have been in prison for several months?"
+          </p>
+          <p class="narrative-copy">
+            On the beach outside Tripoli, an overcrowded inflatable dinghy is being loaded with more than seventy passengers—many of whom cannot swim. Tonight you face the final fork of the 47-day corridor.
+          </p>
+          <div class="btn-row">
+            <button id="btn-board-dinghy" class="danger-btn" type="button">
+              BOARD THE OVERCROWDED MEDITERRANEAN BOAT ("IT")
+            </button>
+            <button id="btn-stay-tripoli" class="secondary-btn" type="button">
+              REFUSE THE BOAT — STAY IN TRIPOLI'S UNDOCUMENTED LABOUR LOOP
+            </button>
+            ${
+              this.state.mode === 'journalist'
+                ? '<button id="btn-witness-exit" class="primary-btn" type="button">ACTIVATE EMERGENCY WITNESS EXIT (TRIPOLI → CAIRO → LAGOS)</button>'
+                : ''
+            }
+          </div>
+        </section>
+      `;
+
+      document.getElementById('btn-board-dinghy')?.addEventListener('click', () => {
+        this.seaLaunchStarted = true;
+        this.boatBailing = false;
+        this.boatDucking = false;
+        this.boatSpotlightTimer = 0;
+        this.boatSpotlightActive = false;
+        this.audio.playCue('alert');
+        this.renderMediterraneanLaunch();
+      });
+
+      document.getElementById('btn-stay-tripoli')?.addEventListener('click', () => {
+        const res = resolveFinalEnding(this.state.chapter3, this.state.mode, 'stay_tripoli');
+        this.state.chapter3 = res.next;
+        addJournalEntry(this.state, {
+          location: 'Tripoli, Libya',
+          text: 'Declined the overloaded boat and remained trapped in Tripoli’s undocumented cash-and-raid loop—unable to bank, unable to report unpaid wages.',
+          tag: 'choice',
+        });
+        this.setScene('debrief_ch3');
+      });
+
+      document.getElementById('btn-witness-exit')?.addEventListener('click', () => {
+        const res = resolveFinalEnding(this.state.chapter3, this.state.mode, 'witness_exit');
+        this.state.chapter3 = res.next;
+        addJournalEntry(this.state, {
+          location: 'Tripoli → Cairo → Lagos (July 7, 2026)',
+          text: 'Activated the pre-planned air exit after 47 days to carry the evidence home—leaving Austin and thousands of others behind in the machine.',
+          tag: 'observation',
+        });
+        this.setScene('debrief_ch3');
+      });
+      return;
+    }
+
+    // Active Open-Sea Buoyancy & Bailing Crisis
+    this.uiRoot.innerHTML = `
+      <section class="convoy-overlay">
+        <div id="coastguard-warning" class="thorn-banner ${this.boatSpotlightActive ? '' : 'hidden'}">
+          LIBYAN COAST GUARD SPOTLIGHT SWEEPING — STOP BAILING & DUCK BELOW GUNWALE!
+        </div>
+
+        <section class="stage-panel">
+          <p class="eyebrow">OPEN-SEA CRISIS · 70+ PASSENGERS · DARK MEDITERRANEAN SWELLS</p>
+          <h2>Keep the Dinghy Afloat</h2>
+          <p class="narrative-copy">
+            Cold black water floods over the rubber gunwale. Bail water to keep buoyancy below 100%, but duck immediately whenever the Coast Guard searchlight sweeps across the swells—interception means return to Tripoli's ransom detention loop.
+          </p>
+          <p id="boat-status-line" class="mono" style="font-size:0.8rem;color:var(--accent-amber);margin:0 0 0.5rem;">
+            OPEN WATER PROGRESS: ${Math.round(ch3.boatProgressPct)}% · WATER IN BOAT: ${Math.round(ch3.boatWaterLevel)}%
+          </p>
+          <div class="tactile-track">
+            <div id="boat-progress-fill" class="tactile-fill" style="width:${Math.round(ch3.boatProgressPct)}%"></div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-bail-water" class="${this.boatBailing ? 'primary-btn' : 'secondary-btn'}" type="button">
+              ${this.boatBailing ? 'BAILING WATER (ACTIVE)' : 'BAIL WATER WITH PLASTIC JUG'}
+            </button>
+            <button id="btn-duck-spotlight" class="${this.boatDucking ? 'danger-btn' : 'secondary-btn'}" type="button">
+              ${this.boatDucking ? 'DUCKED BELOW GUNWALE (HIDDEN)' : 'DUCK BELOW GUNWALE'}
+            </button>
+          </div>
+        </section>
+      </section>
+    `;
+
+    document.getElementById('btn-bail-water')?.addEventListener('click', () => {
+      this.boatBailing = !this.boatBailing;
+      if (this.boatBailing) this.boatDucking = false;
+      this.audio.playCue('water');
+      this.renderMediterraneanLaunch();
+    });
+
+    document.getElementById('btn-duck-spotlight')?.addEventListener('click', () => {
+      this.boatDucking = !this.boatDucking;
+      if (this.boatDucking) this.boatBailing = false;
+      this.audio.playCue('breath');
+      this.renderMediterraneanLaunch();
+    });
+  }
+
+  private renderDebriefCh3(): void {
+    const ending = this.state.chapter3.ending ?? 'tripoli_loop';
+    const endingMeta: Record<string, { title: string; summary: string }> = {
+      witness_exit: {
+        title: 'Ending: The Witness Exit (July 7, 2026 — Day 47)',
+        summary:
+          'You boarded the pre-arranged flight from Tripoli via Cairo back to Lagos after 47 days—carrying out photographs, audio, and testimonies of the Sahara–Libya extraction machine, haunted by companions like Austin still trapped on the shore.',
+      },
+      tripoli_loop: {
+        title: 'Ending: The Tripoli Loop (Stranded in Libya)',
+        summary:
+          'You survived the desert only to enter Libya’s undocumented shadow economy—working menial jobs where employers withhold pay, unable to open a bank account, and constantly dodging police raids.',
+      },
+      coast_guard_detention: {
+        title: 'Ending: Intercepted at Sea (Detention & Ransom Cycle)',
+        summary:
+          'A Coast Guard spotlight pinned the dinghy in dark swells. Returned to shore under Libya Law No. 19 of 2010, you are cycled back into a militia detention compound demanding another ransom from home.',
+      },
+      sea_tragedy: {
+        title: 'Ending: Lost in the Mediterranean',
+        summary:
+          'The overloaded dinghy took on too much black water in the dark swells. Like the boat Destiny’s sister survived—where only two of seventy lived—most who disappear at sea leave no official record.',
+      },
+      mediterranean_survivor: {
+        title: 'Ending: Adrift in International Waters',
+        summary:
+          'Through freezing swells and darkness, your boat stayed afloat past the coastal patrol zone until a maritime rescue vessel spotted the silhouette at dawn. Survival is narrow, traumatic, and never a triumph.',
+      },
+    };
+
+    const meta = endingMeta[ending];
+    const journalHtml = this.state.journal
+      .map(
+        (j) =>
+          `<div class="journal-item"><strong>DAY ${j.day} · ${j.location.toUpperCase()}</strong>${j.text}</div>`
+      )
+      .join('');
+
+    this.uiRoot.innerHTML = `
+      <section class="stage-panel">
+        <p class="eyebrow">DAY 47 · PROJECT "47 DAYS" · DOCUMENTARY EPILOGUE</p>
+        <h2>${meta.title}</h2>
+        <p class="narrative-copy">${meta.summary}</p>
+
+        <div class="debrief-grid">
+          <div class="debrief-card">
+            <div class="label">Braq Smuggling Farm</div>
+            <div class="value">${this.state.chapter3.braqOutcome === 'dignity_victory' ? 'Collective Refusal Held' : 'Endured Forced Labour'}</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">Tripoli Urban Disguise</div>
+            <div class="value">${this.state.chapter3.truckCheckpointPassed ? 'Cleared Under Furniture' : 'Detained / Bypassed'}</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">Protagonist Mode</div>
+            <div class="value">${this.state.mode === 'journalist' ? 'Undercover Journalist' : 'Grounded Migrant'}</div>
+          </div>
+          <div class="debrief-card">
+            <div class="label">Corridor Record</div>
+            <div class="value">47 Days · Kano → Tripoli</div>
+          </div>
+        </div>
+
+        <div class="journal-list">${journalHtml}</div>
+
+        <p class="ethics-note">
+          <strong>Investigative Attribution & Documentary Note:</strong> Project "47 Days" is adapted from 'Fisayo Soyombo's 47-day undercover investigation for the Foundation for Investigative Journalism (FIJ, May 22 – July 7, 2026; published September 2026). Between 2016 and 2026, IOM assisted 65,700 stranded Nigerians to return home from Libya, while an estimated 85,000 attempt the crossing annually.
+        </p>
+
+        <div class="btn-row" style="margin-top:1rem;">
+          <button id="btn-epilogue-title" class="primary-btn" type="button">RETURN TO TITLE</button>
+        </div>
+      </section>
+    `;
+
+    document.getElementById('btn-epilogue-title')?.addEventListener('click', () => {
       const prevAcc = { ...this.state.accessibility };
       this.state = createChapter1State(this.state.mode);
       this.state.accessibility = prevAcc;
@@ -2040,18 +2456,104 @@ class Project47DaysApp {
         );
         this.renderBagsNoTriage();
       }
+    } else if (
+      this.state.scene === 'tripoli_disguise' &&
+      this.state.chapter3.tripoliExitPaid &&
+      !this.state.chapter3.truckCheckpointPassed
+    ) {
+      this.truckCheckElapsed += dt;
+      const stepped = stepTripoliTruckStealth(this.state.chapter3, this.truckHoldingBreath, dt);
+      this.state.chapter3 = stepped.next;
+
+      const fillEl = document.getElementById('truck-check-fill');
+      if (fillEl) {
+        fillEl.style.width = `${Math.min(100, (this.truckCheckElapsed / 10) * 100).toFixed(1)}%`;
+      }
+
+      if (stepped.spotted) {
+        this.audio.playCue('alert');
+        const res = resolveFinalEnding(
+          this.state.chapter3,
+          this.state.mode,
+          'stay_tripoli'
+        );
+        this.state.chapter3 = res.next;
+        addJournalEntry(this.state, {
+          location: 'Tripoli Checkpoint',
+          text: 'Shifted beneath the plastic tables during the tailgate inspection—police pulled the truck over and cycled us back into Tripoli detention.',
+          tag: 'warning',
+        });
+        this.setScene('debrief_ch3');
+      } else if (this.truckCheckElapsed >= 10) {
+        this.state.chapter3.truckCheckpointPassed = true;
+        this.audio.playCue('breath');
+        this.renderTripoliDisguise();
+      }
+    } else if (this.state.scene === 'mediterranean_launch' && this.seaLaunchStarted) {
+      this.boatSpotlightTimer += dt;
+      const warnEl = document.getElementById('coastguard-warning');
+      if (!this.boatSpotlightActive && this.boatSpotlightTimer >= 5.5) {
+        this.boatSpotlightActive = true;
+        this.boatSpotlightTimer = 0;
+        warnEl?.classList.remove('hidden');
+        this.audio.playCue('alert');
+      } else if (this.boatSpotlightActive && this.boatSpotlightTimer >= 3.0) {
+        this.boatSpotlightActive = false;
+        this.boatSpotlightTimer = 0;
+        warnEl?.classList.add('hidden');
+      }
+
+      const sea = stepMediterraneanBoat(this.state.chapter3, dt, {
+        bailing: this.boatBailing,
+        duckingSpotlight: this.boatDucking,
+        spotlightActive: this.boatSpotlightActive,
+      });
+      this.state.chapter3 = sea.next;
+
+      const statusLine = document.getElementById('boat-status-line');
+      if (statusLine) {
+        statusLine.textContent = `OPEN WATER PROGRESS: ${Math.round(
+          sea.next.boatProgressPct
+        )}% · WATER IN BOAT: ${Math.round(sea.next.boatWaterLevel)}%`;
+      }
+      const progEl = document.getElementById('boat-progress-fill');
+      if (progEl) {
+        progEl.style.width = `${Math.round(sea.next.boatProgressPct)}%`;
+      }
+
+      if (sea.capsized) {
+        const res = resolveFinalEnding(this.state.chapter3, this.state.mode, 'attempt_sea', 'capsized');
+        this.state.chapter3 = res.next;
+        this.setScene('debrief_ch3');
+      } else if (sea.intercepted) {
+        const res = resolveFinalEnding(this.state.chapter3, this.state.mode, 'attempt_sea', 'intercepted');
+        this.state.chapter3 = res.next;
+        this.setScene('debrief_ch3');
+      } else if (sea.reachedOpenWater) {
+        const res = resolveFinalEnding(this.state.chapter3, this.state.mode, 'attempt_sea', 'survived');
+        this.state.chapter3 = res.next;
+        this.setScene('debrief_ch3');
+      }
     }
 
     // Update audio ambience & diegetic overlays
-    const speedFactor = this.state.scene === 'convoy_night' ? 1.0 : this.state.scene === 'quicksand' ? 0.15 : 0;
+    const speedFactor =
+      this.state.scene === 'convoy_night'
+        ? 1.0
+        : this.state.scene === 'quicksand' || this.state.scene === 'tripoli_disguise'
+        ? 0.2
+        : 0;
     const stressLevel = Math.max(
       this.state.physiology.thermalStress / 100,
       (100 - this.state.physiology.wakefulness) / 100,
-      this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.detection / 100 : 0
+      this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.detection / 100 : 0,
+      this.state.scene === 'mediterranean_launch' ? this.state.chapter3.boatWaterLevel / 100 : 0
     );
     this.audio.updateAmbience({
       windLevel:
-        this.state.scene === 'convoy_night' || this.state.scene === 'konza_trek'
+        this.state.scene === 'convoy_night' ||
+        this.state.scene === 'konza_trek' ||
+        this.state.scene === 'mediterranean_launch'
           ? 0.9
           : this.state.scene === 'breakdown_midday' || this.state.scene === 'al_gatrun_park'
           ? 0.4
@@ -2065,7 +2567,7 @@ class Project47DaysApp {
     // Render 3D Sahara Viewport
     this.renderer.render(dt, {
       scene: this.state.scene,
-      ducking: this.isDucking || this.trekProne,
+      ducking: this.isDucking || this.trekProne || this.boatDucking,
       speedFactor,
       wakefulness: this.state.physiology.wakefulness,
       thermalStress: this.state.physiology.thermalStress,
@@ -2073,7 +2575,8 @@ class Project47DaysApp {
       thornProgress: this.thornActive ? this.thornProgress : null,
       searchlightSweep:
         this.state.scene === 'checkpoint_seguedine' ||
-        (this.state.scene === 'konza_trek' && this.trekSweepActive),
+        (this.state.scene === 'konza_trek' && this.trekSweepActive) ||
+        (this.state.scene === 'mediterranean_launch' && this.boatSpotlightActive),
       searchlightX:
         this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.searchlightX : undefined,
       playerX:
@@ -2081,7 +2584,9 @@ class Project47DaysApp {
       playerZ:
         this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.playerZ : undefined,
       crouching:
-        this.state.scene === 'checkpoint_seguedine' ? this.checkpointSpatial.crouching : this.trekProne,
+        this.state.scene === 'checkpoint_seguedine'
+          ? this.checkpointSpatial.crouching
+          : this.trekProne || this.boatDucking,
     });
 
     requestAnimationFrame(this.loop);

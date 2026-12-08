@@ -399,20 +399,48 @@ export class SaharaRenderer {
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = sceneId === 'konza_trek' ? 12 : 4;
       this.searchlightBeam.visible = sceneId === 'konza_trek';
-    } else if (sceneId === 'sabha_lodge' || sceneId === 'debrief_ch2') {
-      // Pre-dawn Sabha compound / dusty dawn horizon
-      this.baseBgColor.setHex(0x1b1512);
+    } else if (sceneId === 'sabha_lodge' || sceneId === 'debrief_ch2' || sceneId === 'braq_farm' || sceneId === 'debrief_ch3') {
+      // Pre-dawn Sabha compound / hot Braq farm dust / final dawn horizon
+      this.baseBgColor.setHex(sceneId === 'braq_farm' ? 0x3b2a1c : 0x1b1512);
       this.baseFogDensity = 0.025;
       this.ambientLight.color.setHex(0xb88b62);
-      this.ambientLight.intensity = 0.55;
+      this.ambientLight.intensity = sceneId === 'braq_farm' ? 0.85 : 0.55;
       this.dirLight.color.setHex(0xe59c63);
-      this.dirLight.intensity = 0.9;
+      this.dirLight.intensity = sceneId === 'braq_farm' ? 1.5 : 0.9;
       groundMat.color.setHex(0x6e533b);
-      this.starPoints.visible = true;
+      this.starPoints.visible = sceneId !== 'braq_farm';
       this.truckGroup.visible = false;
       this.checkpointGroup.visible = false;
       this.checkpointSpot.intensity = 0;
       this.searchlightBeam.visible = false;
+    } else if (sceneId === 'tripoli_disguise') {
+      // Claustrophobic night urban commercial-truck smuggling through Tripoli
+      this.baseBgColor.setHex(0x0c0e12);
+      this.baseFogDensity = 0.04;
+      this.ambientLight.color.setHex(0x6c7482);
+      this.ambientLight.intensity = 0.35;
+      this.dirLight.color.setHex(0xffc987);
+      this.dirLight.intensity = 0.45;
+      groundMat.color.setHex(0x2c2e33);
+      this.starPoints.visible = false;
+      this.truckGroup.visible = true;
+      this.checkpointGroup.visible = false;
+      this.checkpointSpot.intensity = 8;
+      this.searchlightBeam.visible = false;
+    } else if (sceneId === 'mediterranean_launch') {
+      // Dark Mediterranean open-sea swells with Coast Guard spotlight
+      this.baseBgColor.setHex(0x050b14);
+      this.baseFogDensity = 0.032;
+      this.ambientLight.color.setHex(0x3a5270);
+      this.ambientLight.intensity = 0.48;
+      this.dirLight.color.setHex(0x88b0d8);
+      this.dirLight.intensity = 0.55;
+      groundMat.color.setHex(0x0b1f33);
+      this.starPoints.visible = true;
+      this.truckGroup.visible = false;
+      this.checkpointGroup.visible = false;
+      this.checkpointSpot.intensity = 15;
+      this.searchlightBeam.visible = true;
     } else {
       // Séguédine checkpoint & debrief (harsh spotlight in dark night)
       this.baseBgColor.setHex(0x0a0b0d);

@@ -1,4 +1,5 @@
 import { createInitialChapter2State } from './chapter2';
+import { createInitialChapter3State } from './chapter3';
 import { createInitialConcealment } from './concealment';
 import { createInitialCompanions, createInitialConnectionMan } from './factions';
 import { createInitialPhysiology } from './physiology';
@@ -37,6 +38,7 @@ export function createChapter1State(mode: ProtagonistMode = 'journalist'): GameS
       soldierEscalation: 0,
     },
     chapter2: createInitialChapter2State(mode),
+    chapter3: createInitialChapter3State(),
     fallenFromTruck: false,
     collapsedFromDehydration: false,
     journal: [

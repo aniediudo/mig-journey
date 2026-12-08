@@ -16,7 +16,11 @@ export type SceneId =
   | 'konza_trek'
   | 'bags_no_triage'
   | 'sabha_lodge'
-  | 'debrief_ch2';
+  | 'debrief_ch2'
+  | 'braq_farm'
+  | 'tripoli_disguise'
+  | 'mediterranean_launch'
+  | 'debrief_ch3';
 
 export interface AccessibilitySettings {
   tinnitusEnabled: boolean;
@@ -149,6 +153,27 @@ export interface Chapter2State {
   sentToSabhaGhetto: boolean;
 }
 
+export type EndingType =
+  | 'mediterranean_survivor'
+  | 'coast_guard_detention'
+  | 'sea_tragedy'
+  | 'tripoli_loop'
+  | 'witness_exit';
+
+export interface Chapter3State {
+  braqRefusalAttempted: boolean;
+  braqOutcome: ResistanceOutcomeType | null;
+  tripoliExitPaid: boolean;
+  truckStillnessNoise: number; // 0-100
+  truckCheckpointPassed: boolean;
+  truckSpotted: boolean;
+  boatWaterLevel: number; // 0-100 (100 = capsized)
+  boatProgressPct: number; // 0-100
+  coastGuardSpotlightActive: boolean;
+  coastGuardIntercepted: boolean;
+  ending: EndingType | null;
+}
+
 export interface JournalEntry {
   day: number;
   location: string;
@@ -174,6 +199,7 @@ export interface GameState {
   sharedWaterAtBreakdown: boolean;
   checkpoint: CheckpointOutcome;
   chapter2: Chapter2State;
+  chapter3: Chapter3State;
   fallenFromTruck: boolean;
   collapsedFromDehydration: boolean;
   journal: JournalEntry[];

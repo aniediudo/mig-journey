@@ -371,3 +371,58 @@ describe('Chapter 2: Al Gatrun, 20 km Sabha Trek & Umar Lodge', () => {
     expect(sabhaGhetto.next.sentToSabhaGhetto).toBe(true);
   });
 });
+
+describe('Chapter 3: Braq Farm, Tripoli Disguise & Mediterranean Launch', () => {
+  it('resolves Braq farm collective refusal via solidarity threshold', async () => {
+    const { createInitialChapter3State, resolveBraqFarmStandoff } = await import('../src/sim/chapter3');
+    const base = createInitialChapter3State();
+
+    const victory = resolveBraqFarmStandoff(base, 'collective_refusal', 78, 70);
+    expect(victory.result.outcome).toBe('dignity_victory');
+    expect(victory.next.braqOutcome).toBe('dignity_victory');
+
+    const comply = resolveBraqFarmStandoff(base, 'comply_farm_labour', 40, 50);
+    expect(comply.result.outcome).toBe('deescalated');
+  });
+
+  it('tracks Tripoli commercial-truck breath stillness stealth and Mediterranean boat buoyancy/bailing', async () => {
+    const {
+      createInitialChapter3State,
+      stepTripoliTruckStealth,
+      stepMediterraneanBoat,
+      resolveFinalEnding,
+    } = await import('../src/sim/chapter3');
+
+    const base = createInitialChapter3State();
+    const noisy = stepTripoliTruckStealth({ ...base, truckStillnessNoise: 85 }, false, 1.0);
+    expect(noisy.spotted).toBe(true);
+
+    const calm = stepTripoliTruckStealth({ ...base, truckStillnessNoise: 40 }, true, 1.0);
+    expect(calm.spotted).toBe(false);
+    expect(calm.next.truckStillnessNoise).toBeLessThan(40);
+
+    // Bailing lowers boat water level while advancing progress
+    const bailed = stepMediterraneanBoat(
+      { ...base, boatWaterLevel: 60, boatProgressPct: 10 },
+      1.0,
+      { bailing: true, duckingSpotlight: false, spotlightActive: false }
+    );
+    expect(bailed.next.boatWaterLevel).toBeLessThan(60);
+    expect(bailed.next.boatProgressPct).toBeGreaterThan(10);
+
+    // Exposed in Coast Guard spotlight while bailing triggers interception
+    const caught = stepMediterraneanBoat(base, 1.0, {
+      bailing: true,
+      duckingSpotlight: false,
+      spotlightActive: true,
+    });
+    expect(caught.intercepted).toBe(true);
+
+    // Witness exit available to journalist mode
+    const witness = resolveFinalEnding(base, 'journalist', 'witness_exit');
+    expect(witness.ending).toBe('witness_exit');
+
+    const tripoli = resolveFinalEnding(base, 'migrant', 'stay_tripoli');
+    expect(tripoli.ending).toBe('tripoli_loop');
+  });
+});

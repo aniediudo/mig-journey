@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": "FIJ 47-Day Undercover Investigation (May 22 - July 7, 2026)",
+  "currencyRates": {
+    "NGN": 1.0,
+    "CFA_TO_NGN": 3.0,
+    "LYD_TO_NGN": 172.4
+  },
+  "locations": [
+    { "id": "kano_rijiyar_lemo", "name": "Kano (Rijiyar Lemo)", "country": "Nigeria", "act": 1, "dayRange": [1, 2], "type": "hub", "ambientTempC": [28, 34], "hazards": ["indoor_confinement", "police_raid_risk"] },
+    { "id": "magaria_zinder", "name": "Magaria (Zinder)", "country": "Niger", "act": 1, "dayRange": [2, 3], "type": "hub", "ambientTempC": [26, 38], "hazards": ["phone_overheating", "refuse_hygiene"] },
+    { "id": "agadez_ghetto", "name": "Agadez / Tchirozerine", "country": "Niger", "act": 1, "dayRange": [4, 21], "type": "hub", "ambientTempC": [22, 42], "hazards": ["solitary_confinement", "flash_downpour", "broker_lies"] },
+    { "id": "sahara_tundra_corridor", "name": "Toret → Emzig'ghar → Mite → Lapei", "country": "Niger", "act": 2, "dayRange": [22, 23], "type": "corridor", "ambientTempC": [14, 50], "hazards": ["wakefulness_fall", "acacia_thorns", "quicksand", "sandstorm", "fuel_pump_breakdown", "shared_cup_illness"] },
+    { "id": "seguedine_checkpoint", "name": "Séguédine (Sigidim)", "country": "Niger", "act": 2, "dayRange": [24, 24], "type": "checkpoint", "ambientTempC": [16, 40], "hazards": ["military_extortion", "searchlight_patrol", "sack_knife_search"] },
+    { "id": "madama_fort", "name": "Madama (1931 Fort)", "country": "Niger-Libya Border", "act": 2, "dayRange": [25, 30], "type": "hub", "ambientTempC": [12, 46], "hazards": ["landmine_perimeter", "tundra_hilux_swap_limbo", "sand_winds"] },
+    { "id": "al_gatrun_park", "name": "Al Gatrun Park & Garage", "country": "Libya", "act": 3, "dayRange": [31, 33], "type": "hub", "ambientTempC": [18, 48], "hazards": ["shifting_shade", "fake_taxi_tranke", "broker_ghosting"] },
+    { "id": "sabha_desert_trek", "name": "Al Gatrun → Sabha Night Trek", "country": "Libya", "act": 3, "dayRange": [33, 34], "type": "corridor", "ambientTempC": [14, 22], "hazards": ["konza_highway_stealth", "20km_quicksand_march", "binocular_police", "30s_bags_no_triage"] },
+    { "id": "sabha_lodge", "name": "Sabha (Umar's Lodge & Mashia Shabia)", "country": "Libya", "act": 3, "dayRange": [34, 37], "type": "hub", "ambientTempC": [20, 40], "hazards": ["ghetto_police_raids", "double_spend_extortion", "phone_mail_scam"] },
+    { "id": "braq_farm", "name": "Braq Smuggling Farm", "country": "Libya", "act": 3, "dayRange": [38, 40], "type": "hub", "ambientTempC": [22, 44], "hazards": ["forced_farm_labour", "overseer_violence"] },
+    { "id": "tripoli_ghut_shaal", "name": "Ghut Shaal (Janzur) / Tripoli", "country": "Libya", "act": 4, "dayRange": [41, 46], "type": "hub", "ambientTempC": [24, 36], "hazards": ["1350_lyd_workshop_detention", "urban_checkpoint_disguise"] },
+    { "id": "mediterranean_coast", "name": "Mediterranean Launch & Open Sea", "country": "International Waters", "act": 4, "dayRange": [47, 47], "type": "corridor", "ambientTempC": [18, 26], "hazards": ["wave_flooding", "overcrowded_buoyancy", "coast_guard_interception"] }
+  ]
+}
