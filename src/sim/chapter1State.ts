@@ -1,0 +1,49 @@
+import { createInitialConcealment } from './concealment';
+import { createInitialCompanions, createInitialConnectionMan } from './factions';
+import { createInitialPhysiology } from './physiology';
+import type { GameState, JournalEntry, ProtagonistMode } from './types';
+
+export function createChapter1State(mode: ProtagonistMode = 'journalist'): GameState {
+  return {
+    mode,
+    scene: 'title',
+    physiology: createInitialPhysiology(),
+    concealment: createInitialConcealment(mode),
+    companions: createInitialCompanions(),
+    connectionMan: createInitialConnectionMan(),
+    reasonsRecited: 0,
+    thornsDodged: 0,
+    thornsHit: 0,
+    quicksandProgress: 0,
+    sharedWaterAtBreakdown: false,
+    checkpoint: {
+      paidSelf: false,
+      bailedOutCompanions: false,
+      sackPlacement: 'back',
+      surrenderPostureUsed: false,
+      phoneSeized: false,
+      trackerSeized: false,
+      cashTakenCfa: 0,
+      soldierEscalation: 0,
+    },
+    fallenFromTruck: false,
+    journal: [
+      {
+        day: 21,
+        location: 'Agadez, Niger',
+        text:
+          mode === 'journalist'
+            ? 'Eighteen days stranded in Agadez. Alhaji Buzu promised a Monday departure; every day since has been another lie. The black Tundra is finally being loaded.'
+            : 'Eighteen days waiting on bread and soaked garri in Agadez. Your connection man stopped answering straight. Tonight the black Tundra finally rolls north.',
+        tag: 'observation',
+      },
+    ],
+  };
+}
+
+export function addJournalEntry(state: GameState, entry: Omit<JournalEntry, 'day'>): void {
+  state.journal.push({
+    day: state.physiology.day,
+    ...entry,
+  });
+}

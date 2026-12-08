@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>47 DAYS — Chapter 1: Agadez to Séguédine</title>
+    <meta
+      name="description"
+      content="Project 47 Days — Grounded narrative survival vertical slice based on FIJ's 47-day undercover Sahara migration investigation."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene-canvas" aria-label="3D Sahara Convoy and Checkpoint Viewport"></canvas>
+
+      <!-- Diegetic Sensory Overlays (HUD-less physiological feedback) -->
+      <div id="fx-heat" class="fx-layer" aria-hidden="true"></div>
+      <div id="fx-vignette" class="fx-layer" aria-hidden="true"></div>
+      <div id="fx-eyelids" class="fx-layer" aria-hidden="true">
+        <div class="eyelid eyelid-top"></div>
+        <div class="eyelid eyelid-bottom"></div>
+      </div>
+      <div id="fx-blood" class="fx-layer" aria-hidden="true"></div>
+      <div id="fx-grain" class="fx-layer" aria-hidden="true"></div>
+
+      <!-- Minimal Documentary Top Bar -->
+      <header id="doc-header" class="hidden">
+        <div class="doc-location">
+          <span id="hud-day" class="mono">DAY 21</span>
+          <span class="sep">·</span>
+          <span id="hud-place">AGADEZ GHETTO, NIGER</span>
+        </div>
+        <div class="doc-meta">
+          <span id="hud-temp" class="mono">39°C</span>
+          <button id="btn-field-check" class="ghost-btn mono" type="button" title="Check pockets & water keg (Tab)">
+            CHECK BELONGINGS
+          </button>
+          <button id="btn-audio-toggle" class="ghost-btn mono" type="button" title="Toggle Audio">
+            AUDIO: ON
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Interactive Stage Overlay -->
+      <main id="ui-root"></main>
+
+      <!-- Diegetic Belongings Drawer (Physical Check, not an arcade HUD) -->
+      <aside id="belongings-drawer" class="hidden" aria-label="Physical Belongings Check">
+        <div class="drawer-inner">
+          <div class="drawer-header">
+            <h2 class="serif">Physical Check</h2>
+            <button id="btn-close-drawer" class="ghost-btn mono" type="button">CLOSE [ESC]</button>
+          </div>
+          <div id="drawer-content"></div>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

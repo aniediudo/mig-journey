@@ -42,5 +42,16 @@ All world-building, economics, terminology, and systemic mechanics are grounded 
 
 ## Repository Status
 
-- **Phase 0 (Complete):** Investigative ingestion, synthesis, and foundational World/Narrative/Mechanics Bible.
-- **Next Phases (Pending Direction):** Target engine/tech stack selection, vertical slice specification (recommended: *The Agadez–Madama Convoy* or *The Al Gatrun–Sabha Night Trek*), and playable prototype architecture.
+- **Phase 0 (Complete):** Investigative ingestion, synthesis, and foundational World/Narrative/Mechanics Bible (`docs/`).
+- **Phase 1 (Complete):** Engine-agnostic TypeScript simulation core (`src/sim/`) with Vitest unit suite (`tests/sim.test.ts`).
+- **Phase 2 (Complete):** Playable 3D WebGL Vertical Slice — **Chapter 1: Agadez to Séguédine** (`src/renderer/saharaScene.ts`, `src/audio/soundscape.ts`, `src/main.ts`).
+- **Phase 3 (Next):** Expand Acts I–IV event graphs, build *Chapter 2: Al Gatrun & The 20 km Sabha Night Trek*, and export UE5 Blueprint/C++ DataTables.
+
+## Running Chapter 1 Locally
+
+```bash
+npm install
+npm test       # Run deterministic simulation unit tests (Vitest)
+npm run dev    # Launch playable 3D Chapter 1 vertical slice (Vite + Three.js)
+npm run build  # Type-check & build production bundle
+```
